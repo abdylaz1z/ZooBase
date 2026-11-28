@@ -243,222 +243,278 @@
             MDBoxLayout:
                 orientation: "vertical"
                 md_bg_color: app.canvas_color
-                MDTopAppBar:
-                    title: app.t("tab_profile", app.lang)
+                MDBoxLayout:
+                    adaptive_height: True
+                    padding: dp(18), dp(14), dp(10), dp(0)
+                    MDLabel:
+                        text: app.t("tab_profile", app.lang)
+                        font_style: "H5"
+                        bold: True
+                        adaptive_height: True
+                        theme_text_color: "Custom"
+                        text_color: app.ink_color
+                    MDIconButton:
+                        icon: "plus"
+                        theme_icon_color: "Custom"
+                        icon_color: app.brand_color
+                        on_release: app.open_form(None)
                 MDScrollView:
-                    FormBox:
-                        MDCard:
+                    bar_width: 0
+                    MDBoxLayout:
+                        orientation: "vertical"
+                        adaptive_height: True
+                        spacing: dp(14)
+                        padding: dp(16), dp(10), dp(16), dp(96)
+                        MDBoxLayout:
                             orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(144)
-                            padding: dp(18)
-                            radius: [dp(22)]
-                            elevation: 0
-                            md_bg_color: app.brand_color
+                            adaptive_height: True
+                            spacing: dp(6)
+                            MDCard:
+                                size_hint: None, None
+                                size: dp(104), dp(104)
+                                pos_hint: {"center_x": .5}
+                                radius: [dp(52)]
+                                elevation: 0
+                                md_bg_color: app.accent_color
+                                MDFloatLayout:
+                                    MDIcon:
+                                        icon: "sheep"
+                                        font_size: "54sp"
+                                        halign: "center"
+                                        pos_hint: {"center_x": .5, "center_y": .5}
+                                        theme_text_color: "Custom"
+                                        text_color: app.brand_color
                             MDLabel:
                                 id: farm_title
-                                size_hint_y: None
-                                height: dp(34)
-                                font_style: "H6"
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: app.brand_text_color
-                            MDLabel:
-                                id: farm_meta
-                                size_hint_y: None
-                                height: dp(28)
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: 0.82, 0.88, 0.96, 1
-                            MDLabel:
-                                id: farm_owner
-                                size_hint_y: None
-                                height: dp(36)
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: 0.82, 0.88, 0.96, 1
-                        MDBoxLayout:
-                            adaptive_height: True
-                            spacing: dp(8)
-                            MDCard:
-                                orientation: "vertical"
-                                size_hint_y: None
-                                height: dp(94)
-                                padding: dp(8)
-                                radius: [dp(16)]
-                                elevation: 1
-                                md_bg_color: app.surface_color
-                                MDLabel:
-                                    id: total_value
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "H5"
-                                    theme_text_color: "Custom"
-                                    text_color: app.brand_color
-                                MDLabel:
-                                    text: app.t("total", app.lang)
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "Caption"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                            MDCard:
-                                orientation: "vertical"
-                                size_hint_y: None
-                                height: dp(94)
-                                padding: dp(8)
-                                radius: [dp(16)]
-                                elevation: 1
-                                md_bg_color: app.surface_color
-                                MDLabel:
-                                    id: male_value
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "H5"
-                                    theme_text_color: "Custom"
-                                    text_color: app.brand_color
-                                MDLabel:
-                                    text: app.t("males", app.lang)
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "Caption"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                            MDCard:
-                                orientation: "vertical"
-                                size_hint_y: None
-                                height: dp(94)
-                                padding: dp(8)
-                                radius: [dp(16)]
-                                elevation: 1
-                                md_bg_color: app.surface_color
-                                MDLabel:
-                                    id: female_value
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "H5"
-                                    theme_text_color: "Custom"
-                                    text_color: app.brand_color
-                                MDLabel:
-                                    text: app.t("females", app.lang)
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "Caption"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(116)
-                            padding: dp(14), dp(8)
-                            spacing: dp(4)
-                            radius: [dp(16)]
-                            elevation: 1
-                            md_bg_color: app.surface_color
-                            MDBoxLayout:
-                                size_hint_y: None
-                                height: dp(44)
-                                MDLabel:
-                                    text: app.t("fertility", app.lang)
-                                    font_size: "13sp"
-                                    text_size: self.width, self.height
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                                MDLabel:
-                                    id: fertility_value
-                                    size_hint_x: None
-                                    width: dp(64)
-                                    halign: "right"
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.ink_color
-                            MDBoxLayout:
-                                size_hint_y: None
-                                height: dp(44)
-                                MDLabel:
-                                    text: app.t("unsynced", app.lang)
-                                    font_size: "13sp"
-                                    text_size: self.width, self.height
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                                MDLabel:
-                                    id: unsynced_value
-                                    size_hint_x: None
-                                    width: dp(64)
-                                    halign: "right"
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.ink_color
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(128)
-                            padding: dp(16), dp(12)
-                            spacing: dp(10)
-                            radius: [dp(16)]
-                            elevation: 1
-                            md_bg_color: app.surface_color
-                            MDLabel:
-                                text: app.t("language", app.lang)
-                                size_hint_y: None
-                                height: dp(28)
-                                font_style: "Subtitle1"
-                                text_size: self.width, self.height
-                                valign: "middle"
+                                font_style: "H5"
+                                bold: True
+                                halign: "center"
+                                adaptive_height: True
                                 theme_text_color: "Custom"
                                 text_color: app.ink_color
+                            MDLabel:
+                                id: farm_owner
+                                halign: "center"
+                                adaptive_height: True
+                                font_style: "Body2"
+                                theme_text_color: "Custom"
+                                text_color: app.muted_color
+                            MDLabel:
+                                id: farm_meta
+                                halign: "center"
+                                adaptive_height: True
+                                font_style: "Caption"
+                                theme_text_color: "Custom"
+                                text_color: app.muted_color
+                        MDCard:
+                            orientation: "horizontal"
+                            size_hint_y: None
+                            height: dp(84)
+                            radius: [dp(20)]
+                            elevation: 0
+                            md_bg_color: app.surface_color
+                            MDBoxLayout:
+                                orientation: "vertical"
+                                padding: dp(4), dp(10)
+                                MDLabel:
+                                    id: total_value
+                                    halign: "center"
+                                    font_style: "H5"
+                                    bold: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                                MDLabel:
+                                    text: app.t("total", app.lang)
+                                    halign: "center"
+                                    font_style: "Caption"
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
+                            MDBoxLayout:
+                                orientation: "vertical"
+                                padding: dp(4), dp(10)
+                                MDLabel:
+                                    id: tasks_value
+                                    halign: "center"
+                                    font_style: "H5"
+                                    bold: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.brand_color
+                                MDLabel:
+                                    text: app.t("tasks_open", app.lang)
+                                    halign: "center"
+                                    font_style: "Caption"
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
+                            MDBoxLayout:
+                                orientation: "vertical"
+                                padding: dp(4), dp(10)
+                                MDLabel:
+                                    id: fertility_value
+                                    halign: "center"
+                                    font_style: "H5"
+                                    bold: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                                MDLabel:
+                                    text: app.t("fertility", app.lang)
+                                    halign: "center"
+                                    font_style: "Caption"
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
+                        MDBoxLayout:
+                            id: week_box
+                            adaptive_height: True
+                            spacing: dp(6)
+                        MDBoxLayout:
+                            adaptive_height: True
+                            spacing: dp(10)
+                            MDCard:
+                                orientation: "vertical"
+                                size_hint_y: None
+                                height: dp(156)
+                                padding: dp(16)
+                                spacing: dp(6)
+                                radius: [dp(22)]
+                                elevation: 0
+                                md_bg_color: app.surface_color
+                                MDLabel:
+                                    text: app.t("herd", app.lang)
+                                    font_style: "Caption"
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
+                                    adaptive_height: True
+                                Widget:
+                                MDLabel:
+                                    id: male_value
+                                    font_style: "Subtitle1"
+                                    adaptive_height: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                                MDLabel:
+                                    id: female_value
+                                    font_style: "Subtitle1"
+                                    adaptive_height: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                            MDCard:
+                                orientation: "vertical"
+                                size_hint_y: None
+                                height: dp(156)
+                                padding: dp(16)
+                                spacing: dp(6)
+                                radius: [dp(22)]
+                                elevation: 0
+                                md_bg_color: app.brand_color
+                                MDLabel:
+                                    text: app.t("tasks_cta", app.lang)
+                                    font_style: "Subtitle1"
+                                    bold: True
+                                    adaptive_height: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.brand_text_color
+                                MDLabel:
+                                    id: tasks_text
+                                    font_style: "Caption"
+                                    adaptive_height: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.brand_text_color
+                        MDCard:
+                            orientation: "horizontal"
+                            size_hint_y: None
+                            height: dp(84)
+                            padding: dp(16), dp(10)
+                            spacing: dp(12)
+                            radius: [dp(22)]
+                            elevation: 0
+                            md_bg_color: app.surface_color
+                            on_release: app.open_form(None)
+                            MDIcon:
+                                icon: "plus-circle"
+                                font_size: "32sp"
+                                size_hint_x: None
+                                width: dp(40)
+                                pos_hint: {"center_y": .5}
+                                theme_text_color: "Custom"
+                                text_color: app.brand_color
+                            MDBoxLayout:
+                                orientation: "vertical"
+                                pos_hint: {"center_y": .5}
+                                adaptive_height: True
+                                MDLabel:
+                                    text: app.t("add_animal_cta", app.lang)
+                                    font_style: "Subtitle2"
+                                    bold: True
+                                    adaptive_height: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                                MDLabel:
+                                    text: app.t("add_animal_cta_text", app.lang)
+                                    font_style: "Caption"
+                                    adaptive_height: True
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
+                        MDCard:
+                            orientation: "vertical"
+                            adaptive_height: True
+                            padding: dp(16), dp(12)
+                            spacing: dp(10)
+                            radius: [dp(22)]
+                            elevation: 0
+                            md_bg_color: app.surface_color
                             MDBoxLayout:
                                 size_hint_y: None
                                 height: dp(48)
                                 spacing: dp(10)
+                                MDLabel:
+                                    text: app.t("language", app.lang)
+                                    font_style: "Subtitle2"
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
                                 MDRectangleFlatButton:
                                     id: lang_ky_btn
-                                    text: ("✓ " if app.lang == "ky" else "") + "Кыргызча"
-                                    size_hint: 1, None
-                                    height: dp(44)
-                                    md_bg_color: app.accent_color if app.lang == "ky" else app.surface_color
-                                    line_color: app.accent_color if app.lang == "ky" else app.border_color
-                                    text_color: app.accent_text_color if app.lang == "ky" else app.brand_color
+                                    text: "Кыргызча"
+                                    size_hint: None, None
+                                    size: dp(120), dp(40)
+                                    md_bg_color: app.brand_color if app.lang == "ky" else app.surface_color
+                                    line_color: app.brand_color if app.lang == "ky" else app.border_color
+                                    text_color: app.brand_text_color if app.lang == "ky" else app.ink_color
                                     on_release: app.set_lang("ky")
                                 MDRectangleFlatButton:
                                     id: lang_ru_btn
-                                    text: ("✓ " if app.lang == "ru" else "") + "Русский"
-                                    size_hint: 1, None
-                                    height: dp(44)
-                                    md_bg_color: app.accent_color if app.lang == "ru" else app.surface_color
-                                    line_color: app.accent_color if app.lang == "ru" else app.border_color
-                                    text_color: app.accent_text_color if app.lang == "ru" else app.brand_color
+                                    text: "Русский"
+                                    size_hint: None, None
+                                    size: dp(120), dp(40)
+                                    md_bg_color: app.brand_color if app.lang == "ru" else app.surface_color
+                                    line_color: app.brand_color if app.lang == "ru" else app.border_color
+                                    text_color: app.brand_text_color if app.lang == "ru" else app.ink_color
                                     on_release: app.set_lang("ru")
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(76)
-                            padding: dp(16), dp(10)
-                            radius: [dp(16)]
-                            elevation: 1
-                            md_bg_color: app.surface_color
                             MDBoxLayout:
-                                orientation: "horizontal"
                                 size_hint_y: None
-                                height: dp(56)
-                                spacing: dp(12)
+                                height: dp(40)
                                 MDLabel:
                                     text: app.t("dark_theme", app.lang)
-                                    text_size: self.width, self.height
-                                    valign: "middle"
                                     theme_text_color: "Custom"
                                     text_color: app.ink_color
                                 MDSwitch:
                                     id: dark_switch
                                     size_hint: None, None
                                     size: dp(52), dp(32)
-                                    pos_hint: {"center_y": .42}
+                                    pos_hint: {"center_y": .5}
                                     on_active: app.set_dark(self.active)
+                            MDBoxLayout:
+                                size_hint_y: None
+                                height: dp(32)
+                                MDLabel:
+                                    text: app.t("unsynced", app.lang)
+                                    font_style: "Caption"
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
+                                MDLabel:
+                                    id: unsynced_value
+                                    halign: "right"
+                                    font_style: "Caption"
+                                    theme_text_color: "Custom"
+                                    text_color: app.muted_color
 
 <FormScreen>:
     MDBoxLayout:

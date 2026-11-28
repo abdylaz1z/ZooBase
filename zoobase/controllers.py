@@ -197,6 +197,17 @@ class AnimalController:
                 "male": sum(1 for a in items if a.sex == "male"),
                 "female": sum(1 for a in items if a.sex == "female")}
 
+    def _descendant_ids(self, animal_id) -> set:
+        """Все потомки животного (дети, внуки, ...): их нельзя назначить родителями."""
+        seen, todo = set(), [animal_id]
+        while todo:
+            cur = todo.pop()
+            for child in Animal.select(Animal.id).where((Animal.father == cur) | (Animal.mother == cur)):
+                if child.id not in seen:
+                    seen.add(child.id)
+                    todo.append(child.id)
+        return seen
+
     def _validate(self, farm, d: dict, animal_id) -> Optional[str]:
         tag, chip = (d.get("tag") or "").strip(), (d.get("chip") or "").strip()
         if not tag:
@@ -208,10 +219,13 @@ class AnimalController:
         bd = d.get("birth_date")
         if bd and bd > date.today():
             return "err_future_date"
+        descendants = self._descendant_ids(animal_id) if animal_id else set()
         for fid, sex in ((d.get("father_id"), "male"), (d.get("mother_id"), "female")):
             if fid:
                 if animal_id and fid == animal_id:
                     return "err_self_parent"
+                if fid in descendants:
+                    return "err_parent_cycle"
                 parent = self.get(fid)
                 if not parent or parent.sex != sex:
                     return "err_parent_sex"
@@ -327,6 +341,19 @@ class TaskController:
         except PeeweeException:
             log.exception("tasks grouped")
         return groups
+
+    def due_counts(self, farm, start: date, days: int = 7) -> dict:
+        """{дата: число невыполненных задач} на окно из `days` дней, начиная со `start`."""
+        counts: dict = {}
+        try:
+            q = Task.select(Task.due_date).where(
+                Task.farm == farm, Task.done == False,  # noqa: E712
+                Task.due_date >= start, Task.due_date <= start + timedelta(days=days - 1))
+            for t in q:
+                counts[t.due_date] = counts.get(t.due_date, 0) + 1
+        except PeeweeException:
+            log.exception("tasks due_counts")
+        return counts
 
     def complete(self, task_id) -> Result:
         try:

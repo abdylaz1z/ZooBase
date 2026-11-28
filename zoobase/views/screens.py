@@ -2,7 +2,7 @@
 import logging
 import os
 import uuid
-from datetime import date
+from datetime import date, timedelta
 
 from kivy.clock import Clock
 from kivy.metrics import dp
@@ -23,7 +23,7 @@ from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.pickers import MDDatePicker
 from kivymd.uix.screen import MDScreen
 
-from ..config import (BREEDS, DATE_FMT, FARM_NAME, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, RED, SEXES,
+from ..config import (BREEDS, DATE_FMT, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, RED, SEXES,
                       STATUSES, YELLOW)
 from ..controllers import age_parts
 from ..passport import create_animal_passport, downloads_directory, publish_to_android_downloads
@@ -51,11 +51,28 @@ def empty_state(icon, text):
     """Центрированная заглушка для пустого списка: иконка и короткая подсказка."""
     box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8),
                       padding=(dp(16), dp(48)))
-    box.add_widget(MDIcon(icon=icon, halign="center", font_size="48sp", adaptive_height=True,
-                          theme_text_color="Custom", text_color=app().muted_color))
+    ic = MDIcon(icon=icon, halign="center", font_size="48sp", size_hint_y=None, height=dp(56),
+                theme_text_color="Custom", text_color=app().muted_color)
+    ic.bind(width=lambda w, _: setattr(w, "text_size", (w.width, None)))
+    box.add_widget(ic)
     box.add_widget(MDLabel(text=text, halign="center", adaptive_height=True,
                            theme_text_color="Custom", text_color=app().muted_color))
     return box
+
+
+def _week_cell(name, day_num, dots, selected):
+    """Карточка дня недели: название, число и точки задач (до трёх)."""
+    a = app()
+    cell = MDCard(orientation="vertical", size_hint_y=None, height=dp(84), radius=[dp(16)],
+                  elevation=0, md_bg_color=a.accent_color if selected else a.surface_color,
+                  padding=(0, dp(8)))
+    cell.add_widget(MDLabel(text=name, halign="center", font_style="Caption", adaptive_height=True,
+                            theme_text_color="Custom", text_color=a.muted_color))
+    cell.add_widget(MDLabel(text=str(day_num), halign="center", font_style="Subtitle1", bold=selected,
+                            adaptive_height=True, theme_text_color="Custom", text_color=a.ink_color))
+    cell.add_widget(MDLabel(text="•" * dots if dots else " ", halign="center", font_style="Caption",
+                            adaptive_height=True, theme_text_color="Custom", text_color=a.brand_color))
+    return cell
 
 
 def anc_label(path):
@@ -215,26 +232,38 @@ class HomeScreen(MDScreen):
         a = app()
         if not a.farm:
             return
-        if a.farm.name != FARM_NAME:
-            res = a.farms.rename(a.farm, FARM_NAME)
-            if not res.ok:
-                a.toast(res.message)
         owner = a.farms.owner(a.farm)
         st = a.animals.stats(a.farm)
         fert = a.repro.fertility(a.farm)
         fert = f"{fert:.2f}" if fert is not None else "—"
+        open_tasks = sum(len(group) for group in a.tasks.grouped(a.farm).values())
         self.ids.farm_title.text = a.farm.name
-        self.ids.farm_meta.text = f"{T('region')}: {a.farm.region}" if a.farm.region else "—"
+        self.ids.farm_meta.text = a.farm.region or ""
         owner_details = " · ".join(
             value for value in (owner.name if owner else "", owner.phone if owner else "") if value
         )
-        self.ids.farm_owner.text = f"{T('owner')}: {owner_details}" if owner_details else "—"
+        self.ids.farm_owner.text = f"{T('owner')}: {owner_details}" if owner_details else ""
         self.ids.total_value.text = str(st["total"])
-        self.ids.male_value.text = str(st["male"])
-        self.ids.female_value.text = str(st["female"])
+        self.ids.tasks_value.text = str(open_tasks)
         self.ids.fertility_value.text = fert
+        self.ids.male_value.text = f"{T('males')}: {st['male']}"
+        self.ids.female_value.text = f"{T('females')}: {st['female']}"
+        self.ids.tasks_text.text = T("tasks_cta_text") if open_tasks else T("tasks_none")
         self.ids.unsynced_value.text = str(a.farms.unsynced_count())
         self.ids.dark_switch.active = a.theme_cls.theme_style == "Dark"
+        self._render_week(a, a.farm)
+
+    def _render_week(self, a, farm):
+        """Неделя вокруг сегодняшнего дня: точки — сколько задач на каждый день."""
+        today = date.today()
+        start = today - timedelta(days=3)
+        counts = a.tasks.due_counts(farm, start, 7)
+        names = T("weekdays").split(",")
+        self.ids.week_box.clear_widgets()
+        for i in range(7):
+            day = start + timedelta(days=i)
+            self.ids.week_box.add_widget(
+                _week_cell(names[day.weekday()], day.day, min(counts.get(day, 0), 3), day == today))
 
 
 class FormScreen(MDScreen):

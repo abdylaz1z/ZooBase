@@ -49,10 +49,10 @@ class ZooBaseApp(MDApp):
         self.health, self.tasks, self.repro = HealthController(), TaskController(), ReproController()
         self.animals.photo_dir = os.path.join(self.user_data_dir, "photos")
         self.lang = self.settings.get("lang", "ru")
-        self.theme_cls.theme_style = self.settings.get("theme", "Light")
-        self.theme_cls.primary_palette = "Blue"
-        self.theme_cls.primary_hue = "900"
-        self.theme_cls.accent_palette = "LightBlue"
+        self.theme_cls.theme_style = self.settings.get("theme", "Dark")
+        self.theme_cls.primary_palette = "Lime"
+        self.theme_cls.primary_hue = "A700"
+        self.theme_cls.accent_palette = "Green"
         self.theme_cls.accent_hue = "A200"
         self._set_theme_colors(self.theme_cls.theme_style == "Dark")
         self.farm = self.farms.current()
@@ -101,24 +101,28 @@ class ZooBaseApp(MDApp):
 
     def _set_theme_colors(self, dark):
         """Keep the cool, neutral mobile palette consistent in both themes."""
+        # Лаймовый акцент на чёрном фоне: главный цвет действий и активных вкладок.
+        lime = [0.77, 0.94, 0.24, 1]
         if dark:
-            self.canvas_color = [0.035, 0.055, 0.09, 1]
-            self.surface_color = [0.075, 0.105, 0.16, 1]
-            self.brand_color = [0.16, 0.32, 0.54, 1]
-            self.accent_color = [0.55, 0.74, 0.91, 1]
-            self.accent_text_color = [0.035, 0.075, 0.14, 1]
-            self.ink_color = [0.93, 0.96, 1, 1]
-            self.muted_color = [0.64, 0.71, 0.81, 1]
-            self.border_color = [0.19, 0.26, 0.37, 1]
+            self.canvas_color = [0.035, 0.038, 0.035, 1]
+            self.surface_color = [0.088, 0.093, 0.088, 1]
+            self.brand_color = lime
+            self.brand_text_color = [0.035, 0.038, 0.035, 1]
+            self.accent_color = [0.16, 0.17, 0.16, 1]
+            self.accent_text_color = lime
+            self.ink_color = [0.96, 0.97, 0.94, 1]
+            self.muted_color = [0.56, 0.58, 0.54, 1]
+            self.border_color = [0.19, 0.20, 0.19, 1]
         else:
-            self.canvas_color = [0.95, 0.97, 0.99, 1]
+            self.canvas_color = [0.95, 0.96, 0.94, 1]
             self.surface_color = [1, 1, 1, 1]
-            self.brand_color = [0.055, 0.13, 0.27, 1]
-            self.accent_color = [0.78, 0.88, 0.97, 1]
-            self.accent_text_color = [0.055, 0.13, 0.27, 1]
-            self.ink_color = [0.08, 0.12, 0.20, 1]
-            self.muted_color = [0.43, 0.49, 0.58, 1]
-            self.border_color = [0.84, 0.88, 0.93, 1]
+            self.brand_color = lime
+            self.brand_text_color = [0.035, 0.038, 0.035, 1]
+            self.accent_color = [0.92, 0.97, 0.80, 1]
+            self.accent_text_color = [0.035, 0.038, 0.035, 1]
+            self.ink_color = [0.07, 0.08, 0.07, 1]
+            self.muted_color = [0.42, 0.44, 0.40, 1]
+            self.border_color = [0.86, 0.88, 0.84, 1]
 
     def toast(self, key):
         try:
