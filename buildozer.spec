@@ -13,6 +13,7 @@ android.minapi = 26
 android.accept_sdk_license = True
 android.permissions = READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
 android.api = 33
+android.ndk = 25b
 android.archs = arm64-v8a, armeabi-v7a
 
 [buildozer]
