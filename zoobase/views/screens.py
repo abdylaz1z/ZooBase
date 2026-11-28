@@ -16,7 +16,7 @@ from kivymd.uix.button import MDFlatButton, MDRaisedButton
 from kivymd.uix.card import MDCard
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.filemanager import MDFileManager
-from kivymd.uix.label import MDLabel
+from kivymd.uix.label import MDIcon, MDLabel
 from kivymd.uix.list import (IconLeftWidget, IconRightWidget, MDList, OneLineListItem,
                              TwoLineAvatarIconListItem)
 from kivymd.uix.scrollview import MDScrollView
@@ -45,6 +45,17 @@ def fmt(d):
 
 def label_of(a):
     return f"{a.tag} · {a.name}" if a.name else a.tag
+
+
+def empty_state(icon, text):
+    """Центрированная заглушка для пустого списка: иконка и короткая подсказка."""
+    box = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8),
+                      padding=(dp(16), dp(48)))
+    box.add_widget(MDIcon(icon=icon, halign="center", font_size="48sp", adaptive_height=True,
+                          theme_text_color="Custom", text_color=app().muted_color))
+    box.add_widget(MDLabel(text=text, halign="center", adaptive_height=True,
+                           theme_text_color="Custom", text_color=app().muted_color))
+    return box
 
 
 def anc_label(path):
@@ -120,7 +131,7 @@ class HomeScreen(MDScreen):
             return
         groups = a.tasks.grouped(a.farm)
         if not any(groups.values()):
-            box.add_widget(OneLineListItem(text=T("no_tasks")))
+            box.add_widget(empty_state("calendar-check", T("no_tasks")))
             return
         for key, color, icon in (("overdue", RED, "alert-circle"), ("today", YELLOW, "clock-alert"),
                                  ("soon", GREEN, "calendar-clock")):
@@ -181,7 +192,7 @@ class HomeScreen(MDScreen):
         urgency = a.tasks.urgency_map(a.farm)
         self.ids.count_label.text = f"{T('shown')}: {min(len(items), LIST_LIMIT)} / {len(items)}"
         if not items:
-            lst.add_widget(OneLineListItem(text=T("no_animals")))
+            lst.add_widget(empty_state("sheep", T("no_animals")))
         for an in items[:LIST_LIMIT]:
             if an.status in ("sold", "culled", "dead"):
                 color = GREY
