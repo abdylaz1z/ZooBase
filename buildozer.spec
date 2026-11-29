@@ -7,6 +7,9 @@ source.include_exts = py,kv,png,jpg,ttf,txt
 version = 0.1.1
 source.exclude_dirs = .buildozer, .git, .venv, venv, venv313, bin, __pycache__
 requirements = python3==3.11.9,hostpython3==3.11.9,kivy==2.3.0,kivymd==1.2.0,pillow,fpdf2,fonttools,plyer,sqlite3,peewee
+icon.filename = %(source.dir)s/icon.png
+presplash.filename = %(source.dir)s/presplash.png
+presplash.color = #0B0D0B
 orientation = portrait
 fullscreen = 0
 android.minapi = 26
@@ -14,7 +17,7 @@ android.accept_sdk_license = True
 android.permissions = READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
 android.api = 33
 android.ndk = 25b
-android.archs = arm64-v8a, armeabi-v7a
+android.archs = arm64-v8a
 
 [buildozer]
 log_level = 2
