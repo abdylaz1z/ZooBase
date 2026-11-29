@@ -1,6 +1,11 @@
 """ZooBase — учёт племенных овец (Арашан, Ала-Тоо). Запуск: python main.py"""
 import logging
 import os
+import sys
+
+# fontTools (нужен fpdf2) поставляется в vendor/ как чистый Python: pip-колесо для ПК
+# не работает на Android (нативные .so не той архитектуры).
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "vendor"))
 
 from kivy.config import Config
 
