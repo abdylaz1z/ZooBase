@@ -1,4 +1,5 @@
 """Controller: бизнес-логика учёта. Методы изменения данных возвращают Result (ключ сообщения для i18n)."""
+import json
 import logging
 import os
 import re
@@ -9,9 +10,9 @@ from typing import Any, Optional
 
 from peewee import JOIN, IntegrityError, PeeweeException
 
-from .config import (BREEDS, GESTATION_DAYS, HEALTH_KINDS, LIVE_STATUSES, PEDIGREE_DEPTH, REPRO_KINDS,
+from .config import (BREEDS, DOC_KINDS, GESTATION_DAYS, GRADING_FIELDS, HEALTH_KINDS, LIVE_STATUSES, PEDIGREE_DEPTH, REPRO_KINDS,
                      SEXES, SOON_DAYS, STATUSES, WARN_DAYS)
-from .models import (ALL_MODELS, Animal, AppSetting, Farm, HealthRecord, ReproEvent, Task, User, db)
+from .models import (Animal, AppSetting, Document, Farm, Grading, HealthRecord, ReproEvent, Task, User, db)
 
 log = logging.getLogger("zoobase")
 PHONE_RE = re.compile(r"^\+?\d{9,13}$")
@@ -22,6 +23,16 @@ class Result:
     ok: bool
     message: str = ""
     data: Any = None
+
+
+def number(text) -> Optional[str]:
+    """'82,5' -> '82.5'; пустая строка остаётся пустой; не число -> None."""
+    text = str(text or "").strip().replace(",", ".")
+    return text if not text or re.fullmatch(r"\d{1,3}(\.\d{1,2})?", text) else None
+
+
+# текстовые поля племенной карточки и их максимальная длина
+CARD_TEXT = {"color": 40, "birth_place": 160, "exit_reason": 120, "card_no": 20}
 
 
 def age_parts(birth: Optional[date], today: Optional[date] = None):
@@ -98,13 +109,6 @@ class FarmController:
         except PeeweeException:
             return None
 
-    def unsynced_count(self) -> int:
-        try:
-            return sum(m.select().where(m.synced == False).count()  # noqa: E712
-                       for m in ALL_MODELS if m is not AppSetting)
-        except PeeweeException:
-            return 0
-
 
 class AnimalController:
     def get(self, animal_id) -> Optional[Animal]:
@@ -138,6 +142,7 @@ class AnimalController:
         return [a for a in self.search(farm, sex=sex) if a.id != exclude_id]
 
     photo_dir = ""  # задаётся в main.py: папка данных приложения / photos
+    documents = None  # задаётся в main.py: DocumentController (удаление сканов вместе с животным)
 
     def store_photo(self, src: str) -> Result:
         """Копирует выбранное фото в папку приложения: поворот по EXIF, уменьшение до 800 px (экономит место)."""
@@ -197,6 +202,17 @@ class AnimalController:
                 "male": sum(1 for a in items if a.sex == "male"),
                 "female": sum(1 for a in items if a.sex == "female")}
 
+    def _descendant_ids(self, animal_id) -> set:
+        """Все потомки животного (дети, внуки, ...): их нельзя назначить родителями."""
+        seen, todo = set(), [animal_id]
+        while todo:
+            cur = todo.pop()
+            for child in Animal.select(Animal.id).where((Animal.father == cur) | (Animal.mother == cur)):
+                if child.id not in seen:
+                    seen.add(child.id)
+                    todo.append(child.id)
+        return seen
+
     def _validate(self, farm, d: dict, animal_id) -> Optional[str]:
         tag, chip = (d.get("tag") or "").strip(), (d.get("chip") or "").strip()
         if not tag:
@@ -208,10 +224,21 @@ class AnimalController:
         bd = d.get("birth_date")
         if bd and bd > date.today():
             return "err_future_date"
+        if any(len((d.get(k) or "").strip()) > n for k, n in CARD_TEXT.items()):
+            return "err_too_long"
+        if number(d.get("birth_weight")) is None:
+            return "err_measure"
+        if str(d.get("litter_size") or "").strip() not in ("", "1", "2", "3", "4", "5", "6"):
+            return "err_litter"
+        if any(d.get(k) and d[k] > date.today() for k in ("arrival_date", "exit_date")):
+            return "err_future_date"
+        descendants = self._descendant_ids(animal_id) if animal_id else set()
         for fid, sex in ((d.get("father_id"), "male"), (d.get("mother_id"), "female")):
             if fid:
                 if animal_id and fid == animal_id:
                     return "err_self_parent"
+                if fid in descendants:
+                    return "err_parent_cycle"
                 parent = self.get(fid)
                 if not parent or parent.sex != sex:
                     return "err_parent_sex"
@@ -238,7 +265,11 @@ class AnimalController:
                           chip=(d.get("chip") or "").strip(), breed=d["breed"], sex=d["sex"],
                           birth_date=d.get("birth_date"), status=d["status"],
                           father=d.get("father_id"), mother=d.get("mother_id"),
-                          notes=(d.get("notes") or "").strip(), photo=d.get("photo") or "")
+                          notes=(d.get("notes") or "").strip(), photo=d.get("photo") or "",
+                          arrival_date=d.get("arrival_date"), exit_date=d.get("exit_date"),
+                          birth_weight=number(d.get("birth_weight")),
+                          litter_size=str(d.get("litter_size") or "").strip(),
+                          **{k: (d.get(k) or "").strip() for k in CARD_TEXT})
             with db.atomic():
                 if animal_id:
                     animal = Animal.get_or_none(Animal.id == animal_id)
@@ -263,10 +294,13 @@ class AnimalController:
     def delete(self, animal_id) -> Result:
         try:
             animal = Animal.get_or_none(Animal.id == animal_id)
+            scans = [d.path for d in Document.select().where(Document.animal == animal_id)]
             with db.atomic():
                 Animal.delete().where(Animal.id == animal_id).execute()
             if animal and animal.photo:
                 self.remove_photo(animal.photo)
+            for path in scans:
+                self.documents.remove_file(path)
             return Result(True, "deleted")
         except PeeweeException:
             log.exception("animal delete")
@@ -308,6 +342,65 @@ class HealthController:
             return Result(True, "saved", rec)
         except PeeweeException:
             log.exception("health add")
+            return Result(False, "err_db")
+
+
+class GradingController:
+    def list_for(self, animal) -> list:
+        """[(Grading, {ключ: значение})] от старых к новым, как строки в карточке."""
+        try:
+            rows = Grading.select().where(Grading.animal == animal).order_by(Grading.date, Grading.id)
+            return [(g, json.loads(g.data)) for g in rows]
+        except (PeeweeException, ValueError):
+            log.exception("grading list")
+            return []
+
+    def check(self, day: Optional[date], values: dict) -> Result:
+        """Проверяет замеры, ничего не сохраняя; data — только заполненные поля."""
+        data = {}
+        for key, numeric in GRADING_FIELDS:
+            value = number(values.get(key)) if numeric else str(values.get(key) or "").strip()
+            if value is None:
+                return Result(False, "err_measure")
+            if len(value) > 120:
+                return Result(False, "err_too_long")
+            if value:
+                data[key] = value
+        if not data:
+            return Result(False, "err_grading_empty")
+        if day and day > date.today():
+            return Result(False, "err_future_date")
+        return Result(True, data=data)
+
+    def add(self, animal_id, day: Optional[date], values: dict, replace_id=None) -> Result:
+        """Новая бонитировка; replace_id — исправить существующую вместо добавления."""
+        checked = self.check(day, values)
+        if not checked.ok:
+            return checked
+        fields = dict(date=day or date.today(), data=json.dumps(checked.data, ensure_ascii=False))
+        try:
+            if not Animal.select().where(Animal.id == animal_id).exists():
+                return Result(False, "err_not_found")
+            if replace_id:
+                row = Grading.get_or_none((Grading.id == replace_id) & (Grading.animal == animal_id))
+                if not row:
+                    return Result(False, "err_not_found")
+                row.date, row.data = fields["date"], fields["data"]
+                row.save()
+            else:
+                row = Grading.create(animal=animal_id, **fields)
+            return Result(True, "saved", row)
+        except PeeweeException:
+            log.exception("grading add")
+            return Result(False, "err_db")
+
+    def delete(self, grading_id) -> Result:
+        try:
+            if not Grading.delete().where(Grading.id == grading_id).execute():
+                return Result(False, "err_not_found")
+            return Result(True, "deleted")
+        except PeeweeException:
+            log.exception("grading delete")
             return Result(False, "err_db")
 
 
@@ -456,3 +549,72 @@ class ReproController:
         except PeeweeException:
             log.exception("repro add")
             return Result(False, "err_db")
+
+
+class DocumentController:
+    doc_dir = ""  # задаётся в main.py: папка данных приложения / documents
+
+    def list_for(self, farm, animal_id=None) -> list:
+        """Документы хозяйства; с animal_id — только этого животного."""
+        try:
+            q = Document.select().where(Document.farm == farm)
+            if animal_id:
+                q = q.where(Document.animal == animal_id)
+            return list(q.order_by(Document.created_at.desc(), Document.id.desc()))
+        except PeeweeException:
+            log.exception("document list")
+            return []
+
+    def get(self, doc_id) -> Optional[Document]:
+        try:
+            return Document.get_or_none(Document.id == doc_id)
+        except PeeweeException:
+            log.exception("document get")
+            return None
+
+    def add(self, farm, animal_id, kind: str, src: str) -> Result:
+        """Сохраняет снимок документа: поворот по EXIF, контраст как у скана, до 2000 px."""
+        if kind not in DOC_KINDS:
+            return Result(False, "err_choice")
+        try:
+            if animal_id and not Animal.select().where(Animal.id == animal_id, Animal.farm == farm).exists():
+                return Result(False, "err_not_found")
+            from PIL import Image, ImageOps
+            os.makedirs(self.doc_dir, exist_ok=True)
+            dest = os.path.join(self.doc_dir, uuid.uuid4().hex + ".jpg")
+            with Image.open(src) as raw:
+                img = ImageOps.exif_transpose(raw).convert("RGB")
+            img.thumbnail((2000, 2000))
+            ImageOps.autocontrast(img, cutoff=1).save(dest, "JPEG", quality=88)
+        except (OSError, ValueError, ImportError, PeeweeException):
+            log.exception("document image")
+            return Result(False, "err_photo")
+        try:
+            doc = Document.create(farm=farm, animal=animal_id, kind=kind, path=dest)
+            return Result(True, "saved", doc)
+        except PeeweeException:
+            log.exception("document add")
+            self.remove_file(dest)
+            return Result(False, "err_db")
+
+    def delete(self, doc_id) -> Result:
+        try:
+            doc = Document.get_or_none(Document.id == doc_id)
+            if not doc:
+                return Result(False, "err_not_found")
+            path = doc.path
+            doc.delete_instance()
+            self.remove_file(path)
+            return Result(True, "deleted")
+        except PeeweeException:
+            log.exception("document delete")
+            return Result(False, "err_db")
+
+    def remove_file(self, path: str) -> None:
+        """Удаляет файл, только если он лежит в папке документов."""
+        try:
+            root = os.path.abspath(self.doc_dir) + os.sep
+            if path and self.doc_dir and os.path.abspath(path).startswith(root) and os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            log.exception("remove document file")

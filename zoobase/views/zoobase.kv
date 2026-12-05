@@ -9,16 +9,18 @@
             size: self.size
 
 <MDTopAppBar>:
-    md_bg_color: app.surface_color
-    icon_color: app.brand_color
+    anchor_title: "left"
+    md_bg_color: app.canvas_color
+    icon_color: app.link_color
     elevation: 0
 
 <MDRaisedButton>:
     md_bg_color: app.brand_color
     theme_text_color: "Custom"
     text_color: app.brand_text_color
-    elevation: 2
-    rounded_button: True
+    elevation: 0
+    rounded_button: False
+    _radius: dp(10)
     height: dp(50)
 
 <MDFloatingActionButton>:
@@ -28,22 +30,24 @@
 
 <MDRectangleFlatButton>:
     theme_text_color: "Custom"
-    text_color: app.brand_color
+    text_color: app.ink_color
     md_bg_color: app.surface_color
     line_color: app.border_color
-    rounded_button: True
-    height: dp(46)
+    rounded_button: False
+    _radius: dp(10)
+    height: dp(48)
 
 <MDFlatButton>:
     theme_text_color: "Custom"
-    text_color: app.brand_color
-    rounded_button: True
+    text_color: app.link_color
+    rounded_button: False
+    _radius: dp(10)
 
 <MDTextField>:
     fill_color_normal: app.surface_color
     fill_color_focus: app.surface_color
     line_color_normal: app.border_color
-    line_color_focus: app.brand_color
+    line_color_focus: app.link_color
     text_color_normal: app.ink_color
     hint_text_color_normal: app.muted_color
 
@@ -136,13 +140,385 @@
                             size_hint_x: .5
                             on_release: app.set_lang("ru")
 
+<SectionHeader@MDBoxLayout>:
+    size_hint_y: None
+    height: dp(40)
+
+<DocTile>:
+    size_hint_y: None
+    height: dp(112)
+    radius: [dp(14)]
+    elevation: 0
+    ripple_behavior: True
+    MDFloatLayout:
+        MDIcon:
+            icon: root.icon
+            font_size: "58sp"
+            size_hint: None, None
+            size: dp(62), dp(62)
+            pos_hint: {"right": .97, "y": .02}
+            theme_text_color: "Custom"
+            text_color: 1, 1, 1, .45
+        MDBoxLayout:
+            orientation: "vertical"
+            adaptive_height: True
+            padding: dp(12), 0
+            pos_hint: {"x": 0, "top": .92}
+            MDLabel:
+                text: root.title
+                font_style: "Subtitle2"
+                bold: True
+                adaptive_height: True
+                theme_text_color: "Custom"
+                text_color: 1, 1, 1, 1
+            MDLabel:
+                text: root.caption
+                font_style: "Caption"
+                adaptive_height: True
+                theme_text_color: "Custom"
+                text_color: 1, 1, 1, .9
+
+<ServiceCard>:
+    orientation: "vertical"
+    size_hint_y: None
+    height: dp(120)
+    padding: dp(14)
+    spacing: dp(4)
+    radius: [dp(14)]
+    elevation: 0
+    ripple_behavior: True
+    md_bg_color: app.surface_color
+    MDIcon:
+        icon: root.icon
+        font_size: "32sp"
+        size_hint: None, None
+        size: dp(34), dp(34)
+        theme_text_color: "Custom"
+        text_color: app.link_color
+    Widget:
+    MDLabel:
+        text: root.title
+        font_style: "Subtitle2"
+        adaptive_height: True
+        theme_text_color: "Custom"
+        text_color: app.link_color
+    MDLabel:
+        text: root.caption
+        font_style: "Caption"
+        adaptive_height: True
+        theme_text_color: "Custom"
+        text_color: app.muted_color
+
+<PassportHead>:
+    size_hint_y: None
+    height: dp(180)
+    padding: dp(16)
+    spacing: dp(14)
+    radius: [dp(16)]
+    elevation: 0
+    md_bg_color: app.brand_color
+    MDCard:
+        size_hint: None, None
+        size: dp(112), dp(148)
+        radius: [dp(10)]
+        elevation: 0
+        md_bg_color: 1, 1, 1, .18
+        MDFloatLayout:
+            MDIcon:
+                icon: "sheep"
+                font_size: "56sp"
+                halign: "center"
+                pos_hint: {"center_x": .5, "center_y": .5}
+                theme_text_color: "Custom"
+                text_color: 1, 1, 1, .6
+                opacity: 0 if root.source else 1
+            FitImage:
+                source: root.source
+                pos_hint: {"x": 0, "y": 0}
+                radius: [dp(10)]
+                opacity: 1 if root.source else 0
+    MDBoxLayout:
+        orientation: "vertical"
+        spacing: dp(4)
+        MDLabel:
+            text: root.caption
+            font_style: "Caption"
+            adaptive_height: True
+            theme_text_color: "Custom"
+            text_color: 1, 1, 1, .8
+        Widget:
+        MDLabel:
+            text: root.title
+            font_style: "H5"
+            bold: True
+            adaptive_height: True
+            theme_text_color: "Custom"
+            text_color: 1, 1, 1, 1
+        MDLabel:
+            text: root.subtitle
+            font_style: "Subtitle2"
+            adaptive_height: True
+            theme_text_color: "Custom"
+            text_color: 1, 1, 1, .9
+
+<PassportScreen>:
+    MDBoxLayout:
+        orientation: "vertical"
+        MDTopAppBar:
+            title: app.t("passport_short", app.lang)
+            left_action_items: [["arrow-left", lambda x: app.back()]]
+        MDScrollView:
+            bar_width: 0
+            MDBoxLayout:
+                id: body
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(12)
+                padding: [max(dp(14), (self.width - dp(560)) / 2), dp(14)]
+
+<GradingScreen>:
+    MDBoxLayout:
+        orientation: "vertical"
+        MDTopAppBar:
+            title: app.t("grading", app.lang)
+            left_action_items: [["arrow-left", lambda x: app.back()]]
+        MDScrollView:
+            FormBox:
+                FormCard:
+                    MDRectangleFlatButton:
+                        id: date_btn
+                        size_hint_x: 1
+                        on_release: root.pick_day()
+                    MDBoxLayout:
+                        id: fields
+                        orientation: "vertical"
+                        adaptive_height: True
+                        spacing: dp(12)
+                    MDRaisedButton:
+                        text: app.t("save", app.lang)
+                        size_hint_x: 1
+                        on_release: root.save()
+
+<PassportsScreen>:
+    MDBoxLayout:
+        orientation: "vertical"
+        MDTopAppBar:
+            title: app.t("passports_tile", app.lang)
+            left_action_items: [["arrow-left", lambda x: app.back()]]
+        MDScrollView:
+            bar_width: 0
+            MDBoxLayout:
+                id: body
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(12)
+                padding: [max(dp(14), (self.width - dp(560)) / 2), dp(14)]
+
+<DocsScreen>:
+    MDBoxLayout:
+        orientation: "vertical"
+        MDTopAppBar:
+            title: app.t("documents", app.lang)
+            left_action_items: [["arrow-left", lambda x: app.back()]]
+        MDScrollView:
+            bar_width: 0
+            MDBoxLayout:
+                id: body
+                orientation: "vertical"
+                adaptive_height: True
+                spacing: dp(10)
+                padding: [max(dp(14), (self.width - dp(560)) / 2), dp(14)]
+        MDBoxLayout:
+            adaptive_height: True
+            padding: dp(16), dp(12)
+            MDRaisedButton:
+                text: app.t("scan_doc", app.lang)
+                size_hint_x: 1
+                on_release: root.scan()
+
+<DocViewScreen>:
+    MDBoxLayout:
+        orientation: "vertical"
+        MDTopAppBar:
+            title: root.title_text
+            left_action_items: [["arrow-left", lambda x: app.back()]]
+            right_action_items: [["delete", lambda x: root.confirm_delete()]]
+        Image:
+            source: root.source
+            fit_mode: "contain"
+
 <HomeScreen>:
     MDBottomNavigation:
         id: nav
         panel_color: app.surface_color
         text_color_normal: app.muted_color
-        text_color_active: app.brand_color
+        text_color_active: app.link_color
         selected_color_background: app.accent_color
+        MDBottomNavigationItem:
+            name: "tab_profile"
+            text: app.t("tab_home", app.lang)
+            icon: "home-variant-outline"
+            panel_color: app.surface_color
+            on_tab_press: root.refresh_profile()
+            MDBoxLayout:
+                md_bg_color: app.canvas_color
+                MDScrollView:
+                    bar_width: 0
+                    MDBoxLayout:
+                        orientation: "vertical"
+                        adaptive_height: True
+                        spacing: dp(12)
+                        padding: dp(16), dp(20), dp(16), dp(24)
+                        MDLabel:
+                            id: farm_title
+                            font_style: "H6"
+                            bold: True
+                            adaptive_height: True
+                            theme_text_color: "Custom"
+                            text_color: app.ink_color
+                        MDLabel:
+                            id: farm_meta
+                            font_style: "Caption"
+                            adaptive_height: True
+                            theme_text_color: "Custom"
+                            text_color: app.muted_color
+                        SectionHeader:
+                            MDLabel:
+                                text: app.t("documents", app.lang)
+                                font_style: "Subtitle1"
+                                bold: True
+                                theme_text_color: "Custom"
+                                text_color: app.ink_color
+                            MDFlatButton:
+                                text: app.t("all_link", app.lang)
+                                pos_hint: {"center_y": .5}
+                                on_release: app.open_docs()
+                        MDBoxLayout:
+                            adaptive_height: True
+                            spacing: dp(10)
+                            DocTile:
+                                id: tile_passports
+                                title: app.t("passports_tile", app.lang)
+                                icon: "card-account-details"
+                                md_bg_color: .31, .66, .87, 1
+                                on_release: app.go("passports")
+                            DocTile:
+                                id: tile_docs
+                                title: app.t("scans_tile", app.lang)
+                                icon: "file-document-multiple"
+                                md_bg_color: .33, .70, .51, 1
+                                on_release: app.open_docs()
+                        SectionHeader:
+                            MDLabel:
+                                text: app.t("services", app.lang)
+                                font_style: "Subtitle1"
+                                bold: True
+                                theme_text_color: "Custom"
+                                text_color: app.ink_color
+                        MDGridLayout:
+                            cols: 2
+                            adaptive_height: True
+                            spacing: dp(10)
+                            ServiceCard:
+                                title: app.t("add_animal_cta", app.lang)
+                                caption: app.t("passport_short", app.lang)
+                                icon: "plus-box"
+                                on_release: app.open_form(None)
+                            ServiceCard:
+                                title: app.t("scan_short", app.lang)
+                                caption: app.t("documents", app.lang)
+                                icon: "line-scan"
+                                on_release: root.scan()
+                            ServiceCard:
+                                id: card_tasks
+                                title: app.t("tab_tasks", app.lang)
+                                icon: "calendar-check"
+                                on_release: root.show_tab("tasks")
+                            ServiceCard:
+                                id: card_animals
+                                title: app.t("tab_animals", app.lang)
+                                icon: "sheep"
+                                on_release: root.show_tab("animals")
+                        SoftCard:
+                            padding: dp(16), dp(14)
+                            spacing: dp(6)
+                            MDLabel:
+                                text: app.t("herd", app.lang)
+                                font_style: "Subtitle1"
+                                adaptive_height: True
+                                theme_text_color: "Custom"
+                                text_color: app.ink_color
+                            MDLabel:
+                                id: herd_value
+                                font_style: "Body2"
+                                adaptive_height: True
+                                theme_text_color: "Custom"
+                                text_color: app.muted_color
+                            MDLabel:
+                                id: fertility_value
+                                font_style: "Body2"
+                                adaptive_height: True
+                                theme_text_color: "Custom"
+                                text_color: app.muted_color
+                        SectionHeader:
+                            MDLabel:
+                                text: app.t("settings", app.lang)
+                                font_style: "Subtitle1"
+                                bold: True
+                                theme_text_color: "Custom"
+                                text_color: app.ink_color
+                        MDCard:
+                            orientation: "vertical"
+                            adaptive_height: True
+                            padding: dp(16), dp(12)
+                            spacing: dp(10)
+                            radius: [dp(22)]
+                            elevation: 0
+                            md_bg_color: app.surface_color
+                            MDBoxLayout:
+                                size_hint_y: None
+                                height: dp(48)
+                                spacing: dp(10)
+                                MDLabel:
+                                    text: app.t("language", app.lang)
+                                    pos_hint: {"center_y": .5}
+                                    font_style: "Subtitle2"
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                                MDRectangleFlatButton:
+                                    id: lang_ky_btn
+                                    text: "Кыргызча"
+                                    size_hint: None, None
+                                    size: dp(112), dp(40)
+                                    pos_hint: {"center_y": .5}
+                                    md_bg_color: app.brand_color if app.lang == "ky" else app.surface_color
+                                    line_color: app.brand_color if app.lang == "ky" else app.border_color
+                                    text_color: app.brand_text_color if app.lang == "ky" else app.ink_color
+                                    on_release: app.set_lang("ky")
+                                MDRectangleFlatButton:
+                                    id: lang_ru_btn
+                                    text: "Русский"
+                                    size_hint: None, None
+                                    size: dp(112), dp(40)
+                                    pos_hint: {"center_y": .5}
+                                    md_bg_color: app.brand_color if app.lang == "ru" else app.surface_color
+                                    line_color: app.brand_color if app.lang == "ru" else app.border_color
+                                    text_color: app.brand_text_color if app.lang == "ru" else app.ink_color
+                                    on_release: app.set_lang("ru")
+                            MDBoxLayout:
+                                size_hint_y: None
+                                height: dp(40)
+                                MDLabel:
+                                    text: app.t("dark_theme", app.lang)
+                                    theme_text_color: "Custom"
+                                    text_color: app.ink_color
+                                MDBoxLayout:
+                                    size_hint_x: None
+                                    width: dp(64)
+                                    MDSwitch:
+                                        id: dark_switch
+                                        pos_hint: {"center_y": .5}
+                                        on_active: app.set_dark(self.active)
         MDBottomNavigationItem:
             name: "tab_tasks"
             text: app.t("tab_tasks", app.lang)
@@ -185,7 +561,7 @@
                             hint_text: app.t("search_hint", app.lang)
                             mode: "round"
                             icon_left: "magnify"
-                            on_text: root.refresh_animals()
+                            on_text: root.search_later()
                     MDScrollView:
                         size_hint_y: None
                         height: dp(54)
@@ -234,231 +610,6 @@
                     icon: "plus"
                     pos_hint: {"right": .95, "y": .04}
                     on_release: app.open_form(None)
-        MDBottomNavigationItem:
-            name: "tab_profile"
-            text: app.t("tab_profile", app.lang)
-            icon: "home-account"
-            panel_color: app.surface_color
-            on_tab_press: root.refresh_profile()
-            MDBoxLayout:
-                orientation: "vertical"
-                md_bg_color: app.canvas_color
-                MDTopAppBar:
-                    title: app.t("tab_profile", app.lang)
-                MDScrollView:
-                    FormBox:
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(144)
-                            padding: dp(18)
-                            radius: [dp(22)]
-                            elevation: 0
-                            md_bg_color: app.brand_color
-                            MDLabel:
-                                id: farm_title
-                                size_hint_y: None
-                                height: dp(34)
-                                font_style: "H6"
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: app.brand_text_color
-                            MDLabel:
-                                id: farm_meta
-                                size_hint_y: None
-                                height: dp(28)
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: 0.82, 0.88, 0.96, 1
-                            MDLabel:
-                                id: farm_owner
-                                size_hint_y: None
-                                height: dp(36)
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: 0.82, 0.88, 0.96, 1
-                        MDBoxLayout:
-                            adaptive_height: True
-                            spacing: dp(8)
-                            MDCard:
-                                orientation: "vertical"
-                                size_hint_y: None
-                                height: dp(94)
-                                padding: dp(8)
-                                radius: [dp(16)]
-                                elevation: 1
-                                md_bg_color: app.surface_color
-                                MDLabel:
-                                    id: total_value
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "H5"
-                                    theme_text_color: "Custom"
-                                    text_color: app.brand_color
-                                MDLabel:
-                                    text: app.t("total", app.lang)
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "Caption"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                            MDCard:
-                                orientation: "vertical"
-                                size_hint_y: None
-                                height: dp(94)
-                                padding: dp(8)
-                                radius: [dp(16)]
-                                elevation: 1
-                                md_bg_color: app.surface_color
-                                MDLabel:
-                                    id: male_value
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "H5"
-                                    theme_text_color: "Custom"
-                                    text_color: app.brand_color
-                                MDLabel:
-                                    text: app.t("males", app.lang)
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "Caption"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                            MDCard:
-                                orientation: "vertical"
-                                size_hint_y: None
-                                height: dp(94)
-                                padding: dp(8)
-                                radius: [dp(16)]
-                                elevation: 1
-                                md_bg_color: app.surface_color
-                                MDLabel:
-                                    id: female_value
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "H5"
-                                    theme_text_color: "Custom"
-                                    text_color: app.brand_color
-                                MDLabel:
-                                    text: app.t("females", app.lang)
-                                    adaptive_height: True
-                                    halign: "center"
-                                    font_style: "Caption"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(116)
-                            padding: dp(14), dp(8)
-                            spacing: dp(4)
-                            radius: [dp(16)]
-                            elevation: 1
-                            md_bg_color: app.surface_color
-                            MDBoxLayout:
-                                size_hint_y: None
-                                height: dp(44)
-                                MDLabel:
-                                    text: app.t("fertility", app.lang)
-                                    font_size: "13sp"
-                                    text_size: self.width, self.height
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                                MDLabel:
-                                    id: fertility_value
-                                    size_hint_x: None
-                                    width: dp(64)
-                                    halign: "right"
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.ink_color
-                            MDBoxLayout:
-                                size_hint_y: None
-                                height: dp(44)
-                                MDLabel:
-                                    text: app.t("unsynced", app.lang)
-                                    font_size: "13sp"
-                                    text_size: self.width, self.height
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.muted_color
-                                MDLabel:
-                                    id: unsynced_value
-                                    size_hint_x: None
-                                    width: dp(64)
-                                    halign: "right"
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.ink_color
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(128)
-                            padding: dp(16), dp(12)
-                            spacing: dp(10)
-                            radius: [dp(16)]
-                            elevation: 1
-                            md_bg_color: app.surface_color
-                            MDLabel:
-                                text: app.t("language", app.lang)
-                                size_hint_y: None
-                                height: dp(28)
-                                font_style: "Subtitle1"
-                                text_size: self.width, self.height
-                                valign: "middle"
-                                theme_text_color: "Custom"
-                                text_color: app.ink_color
-                            MDBoxLayout:
-                                size_hint_y: None
-                                height: dp(48)
-                                spacing: dp(10)
-                                MDRectangleFlatButton:
-                                    id: lang_ky_btn
-                                    text: ("✓ " if app.lang == "ky" else "") + "Кыргызча"
-                                    size_hint: 1, None
-                                    height: dp(44)
-                                    md_bg_color: app.accent_color if app.lang == "ky" else app.surface_color
-                                    line_color: app.accent_color if app.lang == "ky" else app.border_color
-                                    text_color: app.accent_text_color if app.lang == "ky" else app.brand_color
-                                    on_release: app.set_lang("ky")
-                                MDRectangleFlatButton:
-                                    id: lang_ru_btn
-                                    text: ("✓ " if app.lang == "ru" else "") + "Русский"
-                                    size_hint: 1, None
-                                    height: dp(44)
-                                    md_bg_color: app.accent_color if app.lang == "ru" else app.surface_color
-                                    line_color: app.accent_color if app.lang == "ru" else app.border_color
-                                    text_color: app.accent_text_color if app.lang == "ru" else app.brand_color
-                                    on_release: app.set_lang("ru")
-                        MDCard:
-                            orientation: "vertical"
-                            size_hint_y: None
-                            height: dp(76)
-                            padding: dp(16), dp(10)
-                            radius: [dp(16)]
-                            elevation: 1
-                            md_bg_color: app.surface_color
-                            MDBoxLayout:
-                                orientation: "horizontal"
-                                size_hint_y: None
-                                height: dp(56)
-                                spacing: dp(12)
-                                MDLabel:
-                                    text: app.t("dark_theme", app.lang)
-                                    text_size: self.width, self.height
-                                    valign: "middle"
-                                    theme_text_color: "Custom"
-                                    text_color: app.ink_color
-                                MDSwitch:
-                                    id: dark_switch
-                                    size_hint: None, None
-                                    size: dp(52), dp(32)
-                                    pos_hint: {"center_y": .42}
-                                    on_active: app.set_dark(self.active)
 
 <FormScreen>:
     MDBoxLayout:
@@ -493,29 +644,36 @@
                                 pos_hint: {"x": 0, "y": 0}
                                 opacity: 0
                                 radius: [dp(18)]
-                    MDFlatButton:
-                        text: app.t("remove_photo", app.lang)
+                    # MDRaisedButton сам задаёт себе высоту, поэтому скрываем место обёрткой
+                    MDBoxLayout:
+                        size_hint_y: None
+                        height: dp(36) if root.has_photo else 0
                         opacity: 1 if root.has_photo else 0
                         disabled: not root.has_photo
-                        on_release: root.remove_photo()
-                    MDRaisedButton:
-                        text: app.t("passport_button", app.lang)
-                        size_hint_x: 1
+                        MDFlatButton:
+                            text: app.t("remove_photo", app.lang)
+                            on_release: root.remove_photo()
+                    MDBoxLayout:
+                        size_hint_y: None
+                        height: dp(50) if root.is_new else 0
                         opacity: 1 if root.is_new else 0
                         disabled: not root.is_new
-                        on_release: root.add_passport()
+                        MDRaisedButton:
+                            text: app.t("passport_button", app.lang)
+                            size_hint_x: 1
+                            on_release: root.add_passport()
                     MDTextField:
                         id: tag
                         hint_text: app.t("tag", app.lang)
-                        mode: "round"
+                        mode: "rectangle"
                     MDTextField:
                         id: name
                         hint_text: app.t("name", app.lang)
-                        mode: "round"
+                        mode: "rectangle"
                     MDTextField:
                         id: chip
                         hint_text: app.t("chip", app.lang)
-                        mode: "round"
+                        mode: "rectangle"
                     MDBoxLayout:
                         adaptive_height: True
                         spacing: dp(8)
@@ -533,6 +691,34 @@
                         id: birth_btn
                         size_hint_x: 1
                         on_release: root.pick_birth()
+                    MDTextField:
+                        id: color
+                        hint_text: app.t("color", app.lang)
+                        mode: "rectangle"
+                    MDTextField:
+                        id: birth_place
+                        hint_text: app.t("birth_place", app.lang)
+                        mode: "rectangle"
+                    MDTextField:
+                        id: litter_size
+                        hint_text: app.t("litter_size", app.lang)
+                        mode: "rectangle"
+                    MDRectangleFlatButton:
+                        id: arrival_btn
+                        size_hint_x: 1
+                        on_release: root.pick_card_date("arrival_date")
+                    MDRectangleFlatButton:
+                        id: exit_btn
+                        size_hint_x: 1
+                        on_release: root.pick_card_date("exit_date")
+                    MDTextField:
+                        id: exit_reason
+                        hint_text: app.t("exit_reason", app.lang)
+                        mode: "rectangle"
+                    MDTextField:
+                        id: card_no
+                        hint_text: app.t("card_no", app.lang)
+                        mode: "rectangle"
                     MDRectangleFlatButton:
                         id: status_btn
                         size_hint_x: 1
@@ -545,10 +731,27 @@
                         id: mother_btn
                         size_hint_x: 1
                         on_release: root.pick_parent("mother")
+                    SectionLabel:
+                        text: app.t("grading", app.lang)
+                    MDLabel:
+                        text: app.t("grading_hint", app.lang)
+                        adaptive_height: True
+                        font_style: "Caption"
+                        theme_text_color: "Custom"
+                        text_color: app.muted_color
+                    MDRectangleFlatButton:
+                        id: grading_btn
+                        size_hint_x: 1
+                        on_release: root.pick_card_date("grading_date")
+                    MDBoxLayout:
+                        id: fields
+                        orientation: "vertical"
+                        adaptive_height: True
+                        spacing: dp(12)
                     MDTextField:
                         id: notes
                         hint_text: app.t("notes", app.lang)
-                        mode: "round"
+                        mode: "rectangle"
                         multiline: True
                     MDRaisedButton:
                         text: app.t("save", app.lang)
@@ -607,14 +810,14 @@
     adaptive_height: True
     padding: dp(16), dp(8)
     radius: [dp(18)]
-    elevation: 1
+    elevation: 0
     md_bg_color: app.surface_color
 
 <HeroCard>:
     size_hint_y: None
     height: dp(280)
     radius: [dp(22)]
-    elevation: 1
+    elevation: 0
     md_bg_color: app.brand_color
     MDFloatLayout:
         PhotoView:
@@ -676,13 +879,13 @@
     height: dp(92)
     padding: dp(6)
     radius: [dp(16)]
-    elevation: 1
+    elevation: 0
     md_bg_color: app.surface_color
     MDIcon:
         icon: root.icon
-        halign: "center"
+        pos_hint: {"center_x": .5}
         theme_text_color: "Custom"
-        text_color: app.brand_color
+        text_color: app.link_color
         size_hint_y: None
         height: dp(30)
     MDLabel:
@@ -707,7 +910,7 @@
     padding: dp(10), dp(8)
     spacing: dp(10)
     radius: [dp(16)]
-    elevation: 1
+    elevation: 0
     md_bg_color: app.surface_color
     MDCard:
         size_hint: None, None

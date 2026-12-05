@@ -1,7 +1,6 @@
 """Константы приложения ZooBase."""
 
 DB_FILENAME = "zoobase.db"
-FARM_NAME = "Абдыкадыров Абдылазиз"
 DATE_FMT = "%d.%m.%Y"
 
 BREEDS = ("arashan", "alatoo", "other")
@@ -10,12 +9,22 @@ STATUSES = ("active", "quarantine", "pregnant", "for_sale", "sold", "culled", "d
 LIVE_STATUSES = ("active", "quarantine", "pregnant", "for_sale")
 HEALTH_KINDS = ("vaccine", "parasite", "disease", "note")
 REPRO_KINDS = ("mating", "lambing")
+DOC_KINDS = ("vet", "origin", "invoice", "other")
+# Строки бонитировки в порядке племенной карточки: (ключ, это число)
+GRADING_FIELDS = (
+    ("age", True), ("weight", True), ("withers", True), ("rump", True), ("body_length", True),
+    ("chest_width", True), ("chest_depth", True), ("hips_width", True), ("chest_girth", True),
+    ("tail_girth", True), ("tail_shape", False), ("cannon_girth", True), ("ear_length", True),
+    ("ear_width", True), ("head_length", True), ("head_width", True), ("score", True),
+    ("size", False), ("constitution", False), ("class", False), ("note", False), ("grader", False),
+)
 GESTATION_DAYS = 150   # срок суягности: от случки до ожидаемого ягнения
 PEDIGREE_DEPTH = 3     # родословная: родители, деды/бабки, прадеды/прабабки
 
 SOON_DAYS = 7      # горизонт ленты задач
 WARN_DAYS = 3      # жёлтый индикатор: событие в ближайшие N дней
-LIST_LIMIT = 300   # максимум карточек в списке (для плавности на слабых телефонах)
+LIST_LIMIT = 300   # максимум строк в диалоге выбора животного
+PAGE_SIZE = 15     # карточек в списке за один раз
 
 RED = (0.86, 0.22, 0.20, 1)
 YELLOW = (0.96, 0.69, 0.10, 1)
