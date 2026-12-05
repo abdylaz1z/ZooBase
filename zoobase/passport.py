@@ -57,7 +57,7 @@ def _field(pdf, label, value):
     pdf.cell(0, 5, label, ln=1)
     pdf.set_text_color(25, 37, 57)
     pdf.set_font("ZooBase", "", 10)
-    pdf.multi_cell(0, 5.5, str(value or "—"))
+    pdf.multi_cell(0, 5.5, str(value or "—"), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(1)
 
 
@@ -79,6 +79,23 @@ def create_animal_passport(animal, sections, output_dir, photo_path=None):
         for label, value in fields:
             _field(pdf, label, value)
 
+    _section(pdf, sections["grading_title"])
+    dates = sections["grading_dates"]
+    if not dates:
+        _field(pdf, sections["empty"], "")
+    pdf.set_text_color(25, 37, 57)
+    pdf.set_draw_color(150, 165, 185)
+    pdf.set_fill_color(255, 255, 255)
+    for start in range(0, len(dates), 4):
+        chunk = dates[start:start + 4]
+        pdf.set_font("ZooBase", "", 8)
+        with pdf.table(col_widths=(62,) + (30,) * len(chunk), width=62 + 30 * len(chunk), align="LEFT",
+                       text_align="CENTER", line_height=4.5) as table:
+            table.row([sections["grading_date_label"]] + chunk)
+            for label, values in sections["grading_rows"]:
+                table.row([label] + values[start:start + 4])
+        pdf.ln(3)
+
     for section_title, records in ((sections["health_title"], sections["health"]),
                                    (sections["repro_title"], sections["repro"])):
         _section(pdf, section_title)
@@ -88,18 +105,18 @@ def create_animal_passport(animal, sections, output_dir, photo_path=None):
         for record_title, lines in records:
             pdf.set_text_color(25, 37, 57)
             pdf.set_font("ZooBase", "B", 9)
-            pdf.multi_cell(0, 5, record_title)
+            pdf.multi_cell(0, 5, record_title, new_x="LMARGIN", new_y="NEXT")
             pdf.set_text_color(103, 117, 137)
             pdf.set_font("ZooBase", "", 8)
             for line in lines:
-                pdf.multi_cell(0, 4.5, line)
+                pdf.multi_cell(0, 4.5, line, new_x="LMARGIN", new_y="NEXT")
             pdf.ln(1.5)
 
     if sections.get("notes"):
         _section(pdf, sections["notes_title"])
         pdf.set_text_color(25, 37, 57)
         pdf.set_font("ZooBase", "", 9)
-        pdf.multi_cell(0, 5, sections["notes"])
+        pdf.multi_cell(0, 5, sections["notes"], new_x="LMARGIN", new_y="NEXT")
 
     pdf.output(path)
     return path

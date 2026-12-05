@@ -1,8 +1,7 @@
 """View: экраны KivyMD. Вся логика данных — через контроллеры приложения (app.animals, app.tasks, ...)."""
 import logging
 import os
-import uuid
-from datetime import date, timedelta
+from datetime import date
 
 from kivy.clock import Clock
 from kivy.metrics import dp
@@ -12,7 +11,7 @@ from kivy.uix.widget import Widget
 from kivymd.app import MDApp
 from kivy.uix.image import Image
 from kivymd.uix.boxlayout import MDBoxLayout
-from kivymd.uix.button import MDFlatButton, MDRaisedButton
+from kivymd.uix.button import MDFlatButton, MDRaisedButton, MDRectangleFlatButton
 from kivymd.uix.card import MDCard
 from kivymd.uix.dialog import MDDialog
 from kivymd.uix.filemanager import MDFileManager
@@ -22,11 +21,12 @@ from kivymd.uix.list import (IconLeftWidget, IconRightWidget, MDList, OneLineLis
 from kivymd.uix.scrollview import MDScrollView
 from kivymd.uix.pickers import MDDatePicker
 from kivymd.uix.screen import MDScreen
+from kivymd.uix.textfield import MDTextField
 
-from ..config import (BREEDS, DATE_FMT, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, RED, SEXES,
+from ..camera import take_photo
+from ..config import (BREEDS, DATE_FMT, DOC_KINDS, GRADING_FIELDS, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, PAGE_SIZE, RED, SEXES,
                       STATUSES, YELLOW)
 from ..controllers import age_parts
-from ..passport import create_animal_passport, downloads_directory, publish_to_android_downloads
 
 log = logging.getLogger("zoobase")
 
@@ -60,26 +60,28 @@ def empty_state(icon, text):
     return box
 
 
-def _week_cell(name, day_num, dots, selected):
-    """Карточка дня недели: название, число и точки задач (до трёх)."""
-    a = app()
-    cell = MDCard(orientation="vertical", size_hint_y=None, height=dp(84), radius=[dp(16)],
-                  elevation=0, md_bg_color=a.accent_color if selected else a.surface_color,
-                  padding=(0, dp(8)))
-    cell.add_widget(MDLabel(text=name, halign="center", font_style="Caption", adaptive_height=True,
-                            theme_text_color="Custom", text_color=a.muted_color))
-    cell.add_widget(MDLabel(text=str(day_num), halign="center", font_style="Subtitle1", bold=selected,
-                            adaptive_height=True, theme_text_color="Custom", text_color=a.ink_color))
-    cell.add_widget(MDLabel(text="•" * dots if dots else " ", halign="center", font_style="Caption",
-                            adaptive_height=True, theme_text_color="Custom", text_color=a.brand_color))
-    return cell
-
-
 def anc_label(path):
     """Подпись предка по пути: ('f','m') -> «Мать отца» / «Атасынын энеси»."""
     if app().lang == "ky":
         return " ".join([T("anc_%s_g" % k) for k in path[:-1]] + [T("anc_" + path[-1])])
     return " ".join([T("anc_" + path[-1])] + [T("anc_%s_g" % k) for k in reversed(path[:-1])])
+
+
+def fill_paged(box, items, make, screen, attr):
+    """Строит только первые карточки, остальные по кнопке: сотни виджетов сразу тормозят телефон."""
+    def add(start, end):
+        for item in items[start:end]:
+            box.add_widget(make(item))
+        if end < len(items):
+            def more(button):
+                box.remove_widget(button)
+                setattr(screen, attr, end + PAGE_SIZE)
+                add(end, end + PAGE_SIZE)
+
+            box.add_widget(MDRectangleFlatButton(text=f"{T('show_more')} ({len(items) - end})",
+                                                 size_hint=(1, None), on_release=more))
+
+    add(0, getattr(screen, attr))
 
 
 def choose_dialog(title, options, on_pick):
@@ -116,6 +118,181 @@ def pick_date(callback, initial=None, max_date=None):
         log.exception("date picker")
 
 
+def pick_image(on_pick):
+    """Выбор картинки из галереи/папки через файловый менеджер KivyMD."""
+    try:
+        if platform == "android":
+            try:
+                from android.permissions import Permission, request_permissions
+                request_permissions([Permission.READ_EXTERNAL_STORAGE])
+            except ImportError:
+                pass
+            start = "/storage/emulated/0"
+        else:
+            start = os.path.expanduser("~")
+
+        def select(path):
+            manager.close()
+            on_pick(path)
+
+        manager = MDFileManager(exit_manager=lambda *_: manager.close(), select_path=select,
+                                ext=[".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"])
+        manager.show(start)
+    except Exception:  # noqa: BLE001 — UI не должен падать из-за файлового менеджера
+        log.exception("file manager")
+        app().toast("err_photo")
+
+
+def capture_image(on_photo):
+    """Снимок камерой; временный файл удаляется после on_photo(path)."""
+    def done(path):
+        if not path:
+            app().toast("err_camera")
+            return
+        try:
+            on_photo(path)
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                log.exception("remove temporary photo")
+
+    try:
+        take_photo(os.path.join(app().user_data_dir, "tmp"), done)
+    except Exception:  # noqa: BLE001 — камера на устройстве может быть недоступна
+        log.exception("camera")
+        app().toast("err_camera")
+
+
+def scan_document(animal_id, on_saved):
+    """Тип документа -> камера или галерея -> сохранить."""
+    a = app()
+
+    def save(kind, path):
+        res = a.documents.add(a.farm, animal_id, kind, path)
+        a.toast(res.message)
+        if res.ok:
+            on_saved()
+
+    def source(kind):
+        if platform != "android":  # на компьютере камеры нет — сразу файл
+            pick_image(lambda p: save(kind, p))
+            return
+        choose_dialog(T("scan_doc"), [("camera", T("from_camera")), ("gallery", T("from_gallery"))],
+                      lambda v: (capture_image if v == "camera" else pick_image)(lambda p: save(kind, p)))
+
+    choose_dialog(T("doc_kind"), [(k, T("doc_" + k)) for k in DOC_KINDS], source)
+
+
+def doc_row(doc):
+    """Строка списка документов; нажатие открывает снимок."""
+    who = label_of(doc.animal) if doc.animal_id else app().farm.name
+    row = LinkRow(icon="file-document-outline", title=T("doc_" + doc.kind),
+                  caption=f"{who} · {fmt(doc.created_at.date())}", tint=list(app().link_color))
+    row.bind(on_release=lambda *_: app().open_doc(doc.id))
+    return row
+
+
+def passport_sections(an):
+    """Все данные паспорта: один источник для экрана и PDF."""
+    a = app()
+    owner = a.farms.owner(a.farm)
+    father, mother = a.animals.parents(an)
+    age = age_parts(an.birth_date)
+    age_text = (f"{age[0]} {T('y_short')} {age[1]} {T('m_short')}" if age else T("not_set"))
+    owner_text = " · ".join(x for x in (owner.name if owner else "", owner.phone if owner else "") if x)
+
+    na = T("not_set")
+    gradings = a.gradings.list_for(an)
+    identity_fields = [
+        (T("card_chip"), an.chip or na),
+        (T("tag"), an.tag),
+        (T("breed"), T("breed_" + an.breed)),
+        (T("color"), an.color or na),
+        (T("name"), an.name or na),
+        (T("sex"), T(an.sex)),
+        (T("birth_date"), fmt(an.birth_date)),
+        (T("g_weight"), next((v["weight"] for _, v in reversed(gradings) if "weight" in v),
+                             an.birth_weight or na)),
+        (T("birth_place"), an.birth_place or na),
+        (T("litter_size"), an.litter_size or na),
+        (T("arrival_date"), fmt(an.arrival_date)),
+        (T("exit_date"), fmt(an.exit_date)),
+        (T("exit_reason"), an.exit_reason or na),
+        (T("age"), age_text),
+        (T("status"), T("st_" + an.status)),
+        (T("card_no"), an.card_no or na),
+        (T("farm"), a.farm.name if a.farm else na),
+        (T("owner"), owner_text or na),
+    ]
+
+    def parent_text(parent):
+        """Родитель и главное из последней бонитировки, как в нижней таблице карточки."""
+        if not parent:
+            return na
+        rows = a.gradings.list_for(parent)
+        last = rows[-1][1] if rows else {}
+        parts = [label_of(parent)]
+        parts += [f"{T('g_' + k)}: {last[k]}" for k in ("class", "weight") if k in last]
+        return " · ".join(parts)
+
+    origin_fields = [(T("father"), parent_text(father)), (T("mother"), parent_text(mother))]
+
+    health_records = []
+    for record in a.health.list_for(an):
+        lines = [f"{T('done_date')}: {fmt(record.done_date)}"]
+        if record.dose:
+            lines.append(f"{T('dose')}: {record.dose}")
+        if record.performer:
+            lines.append(f"{T('performer')}: {record.performer}")
+        if record.next_date:
+            lines.append(f"{T('next_date')}: {fmt(record.next_date)}")
+        health_records.append((f"{T('k_' + record.kind)} · {record.title}", lines))
+
+    repro_records = []
+    for event in a.repro.list_for(an):
+        lines = [f"{T('event_date')}: {fmt(event.event_date)}"]
+        if event.kind == "mating":
+            partner = a.animals.get(event.partner_id)
+            lines.append(f"{T('partner')}: {label_of(partner) if partner else T('not_set')}")
+        else:
+            lines.append(f"{T('males_count')}: {event.males}")
+            lines.append(f"{T('females_count')}: {event.females}")
+        repro_records.append((T("ev_" + event.kind), lines))
+
+    return {
+        "title": T("card_title_" + an.sex),
+        "subtitle": f"{T('passport_generated')}: {fmt(date.today())}  ·  {T('tag')}: {an.tag}",
+        "identity": [(T("passport_identity"), identity_fields),
+                     (T("parents"), origin_fields)],
+        "grading_title": T("grading"),
+        "grading_dates": [fmt(g.date) for g, _ in gradings],
+        "grading_rows": [(T("g_" + k), [v.get(k, "—") for _, v in gradings]) for k, _ in GRADING_FIELDS],
+        "grading_date_label": T("grading_date"),
+        "health_title": T("passport_health"),
+        "health": health_records,
+        "repro_title": T("passport_repro"),
+        "repro": repro_records,
+        "empty": T("no_records"),
+        "notes_title": T("notes"),
+        "notes": an.notes,
+    }
+
+
+def confirm(text, on_yes):
+    holder = {}
+
+    def _do(*_):
+        holder["dlg"].dismiss()
+        on_yes()
+
+    holder["dlg"] = MDDialog(
+        text=text,
+        buttons=[MDFlatButton(text=T("cancel"), on_release=lambda *_: holder["dlg"].dismiss()),
+                 MDFlatButton(text=T("delete"), on_release=_do)])
+    holder["dlg"].open()
+
+
 class RegisterScreen(MDScreen):
     def submit(self):
         a, i = app(), self.ids
@@ -128,12 +305,22 @@ class RegisterScreen(MDScreen):
 
 
 class HomeScreen(MDScreen):
+    shown_animals = shown_tasks = PAGE_SIZE
+
     def __init__(self, **kw):
         super().__init__(**kw)
         self.filters = {"breed": None, "sex": None, "status": None}
+        self.search_later = Clock.create_trigger(lambda dt: self.refresh_animals(reset=True), .3)
 
     def on_pre_enter(self, *args):
-        self.refresh_all()
+        # только открытая вкладка: остальные обновляются при нажатии на них
+        getattr(self, "refresh_" + self.ids.nav.ids.tab_manager.current[len("tab_"):])()
+
+    def scan(self):
+        scan_document(None, self.refresh_profile)
+
+    def show_tab(self, name):
+        self.ids.nav.switch_tab("tab_" + name)  # on_tab_press сам обновит вкладку
 
     def refresh_all(self):
         self.refresh_tasks()
@@ -150,30 +337,38 @@ class HomeScreen(MDScreen):
         if not any(groups.values()):
             box.add_widget(empty_state("calendar-check", T("no_tasks")))
             return
+        entries = []  # (заголовок группы или None, задача, цвет, значок)
         for key, color, icon in (("overdue", RED, "alert-circle"), ("today", YELLOW, "clock-alert"),
                                  ("soon", GREEN, "calendar-clock")):
-            if not groups[key]:
-                continue
-            box.add_widget(MDLabel(text=T(key), font_style="Subtitle1", adaptive_height=True,
-                                   theme_text_color="Custom", text_color=a.brand_color,
-                                   padding=(dp(16), dp(12))))
-            for t in groups[key]:
-                who = label_of(t.animal) if t.animal_id else ""
-                title = (t.title if t.kind == "task" and t.title
-                         else f"{T('k_' + t.kind)}: {t.title}" if t.title else T("k_" + t.kind))
-                item = TwoLineAvatarIconListItem(
-                    text=title, secondary_text=f"{who} · {fmt(t.due_date)}".strip(" ·"),
-                    on_release=lambda *_, aid=t.animal_id: aid and a.open_animal(aid))
-                item.add_widget(IconLeftWidget(icon=icon, theme_text_color="Custom", text_color=color))
-                item.add_widget(IconRightWidget(icon="check-circle-outline",
-                                                on_release=lambda *_, tid=t.id: self.complete(tid)))
-                box.add_widget(item)
+            for n, t in enumerate(groups[key]):
+                entries.append((key if n == 0 else None, t, color, icon))
+
+        def make(entry):
+            header, t, color, icon = entry
+            who = label_of(t.animal) if t.animal_id else ""
+            title = (t.title if t.kind == "task" and t.title
+                     else f"{T('k_' + t.kind)}: {t.title}" if t.title else T("k_" + t.kind))
+            item = TwoLineAvatarIconListItem(
+                text=title, secondary_text=f"{who} · {fmt(t.due_date)}".strip(" ·"),
+                on_release=lambda *_, aid=t.animal_id: aid and a.open_animal(aid))
+            item.add_widget(IconLeftWidget(icon=icon, theme_text_color="Custom", text_color=color))
+            item.add_widget(IconRightWidget(icon="check-circle-outline",
+                                            on_release=lambda *_, tid=t.id: self.complete(tid)))
+            if not header:
+                return item
+            group = MDBoxLayout(orientation="vertical", adaptive_height=True)
+            group.add_widget(MDLabel(text=T(header), font_style="Subtitle1", adaptive_height=True,
+                                     theme_text_color="Custom", text_color=a.link_color,
+                                     padding=(dp(16), dp(12))))
+            group.add_widget(item)
+            return group
+
+        fill_paged(box, entries, make, self, "shown_tasks")
 
     def complete(self, task_id):
         res = app().tasks.complete(task_id)
         app().toast(res.message)
         self.refresh_tasks()
-        self.refresh_animals()
 
     # ---- животные ----
     def _filter_options(self, kind):
@@ -195,10 +390,12 @@ class HomeScreen(MDScreen):
     def pick_filter(self, kind):
         def _set(v):
             self.filters[kind] = v
-            self.refresh_animals()
+            self.refresh_animals(reset=True)
         choose_dialog(T(kind), [(None, T("all"))] + self._filter_options(kind), _set)
 
-    def refresh_animals(self):
+    def refresh_animals(self, reset=False):
+        if reset:
+            self.shown_animals = PAGE_SIZE
         a, lst = app(), self.ids.animals_list
         lst.clear_widgets()
         self.update_filter_buttons()
@@ -207,10 +404,11 @@ class HomeScreen(MDScreen):
         f = self.filters
         items = a.animals.search(a.farm, self.ids.search.text, f["breed"], f["sex"], f["status"])
         urgency = a.tasks.urgency_map(a.farm)
-        self.ids.count_label.text = f"{T('shown')}: {min(len(items), LIST_LIMIT)} / {len(items)}"
+        self.ids.count_label.text = f"{T('total')}: {len(items)}"
         if not items:
             lst.add_widget(empty_state("sheep", T("no_animals")))
-        for an in items[:LIST_LIMIT]:
+
+        def make(an):
             if an.status in ("sold", "culled", "dead"):
                 color = GREY
             elif urgency.get(an.id) == "red":
@@ -221,13 +419,15 @@ class HomeScreen(MDScreen):
                 color = GREEN
             age = age_parts(an.birth_date)
             age_txt = f"{age[0]} {T('y_short')} {age[1]} {T('m_short')}" if age else ""
-            sec = " · ".join(x for x in (T("breed_" + an.breed), T(an.sex), age_txt, T("st_" + an.status)) if x)
+            sec = " · ".join(x for x in (T("st_" + an.status), T(an.sex), age_txt, T("breed_" + an.breed)) if x)
             item = TwoLineAvatarIconListItem(text=label_of(an), secondary_text=sec,
                                              on_release=lambda *_, aid=an.id: a.open_animal(aid))
             item.add_widget(IconLeftWidget(icon="sheep", theme_text_color="Custom", text_color=color))
-            lst.add_widget(item)
+            return item
 
-    # ---- профиль ----
+        fill_paged(lst, items, make, self, "shown_animals")
+
+    # ---- главная ----
     def refresh_profile(self):
         a = app()
         if not a.farm:
@@ -235,35 +435,33 @@ class HomeScreen(MDScreen):
         owner = a.farms.owner(a.farm)
         st = a.animals.stats(a.farm)
         fert = a.repro.fertility(a.farm)
-        fert = f"{fert:.2f}" if fert is not None else "—"
         open_tasks = sum(len(group) for group in a.tasks.grouped(a.farm).values())
-        self.ids.farm_title.text = a.farm.name
-        self.ids.farm_meta.text = a.farm.region or ""
-        owner_details = " · ".join(
-            value for value in (owner.name if owner else "", owner.phone if owner else "") if value
-        )
-        self.ids.farm_owner.text = f"{T('owner')}: {owner_details}" if owner_details else ""
-        self.ids.total_value.text = str(st["total"])
-        self.ids.tasks_value.text = str(open_tasks)
-        self.ids.fertility_value.text = fert
-        self.ids.male_value.text = f"{T('males')}: {st['male']}"
-        self.ids.female_value.text = f"{T('females')}: {st['female']}"
-        self.ids.tasks_text.text = T("tasks_cta_text") if open_tasks else T("tasks_none")
-        self.ids.unsynced_value.text = str(a.farms.unsynced_count())
-        self.ids.dark_switch.active = a.theme_cls.theme_style == "Dark"
-        self._render_week(a, a.farm)
+        i = self.ids
+        i.farm_title.text = a.farm.name
+        i.farm_meta.text = " · ".join(x for x in (a.farm.region, owner.name if owner else "",
+                                                  owner.phone if owner else "") if x)
+        i.tile_passports.caption = f"{len(a.animals.search(a.farm))} {T('pieces')}"
+        i.tile_docs.caption = f"{len(a.documents.list_for(a.farm))} {T('pieces')}"
+        i.card_tasks.caption = f"{T('tasks_open')}: {open_tasks}"
+        i.card_animals.caption = f"{T('total')}: {st['total']}"
+        i.herd_value.text = f"{T('males')}: {st['male']}     {T('females')}: {st['female']}"
+        i.fertility_value.text = f"{T('fertility')}: {f'{fert:.2f}' if fert is not None else '—'}"
+        i.dark_switch.active = a.theme_cls.theme_style == "Dark"
 
-    def _render_week(self, a, farm):
-        """Неделя вокруг сегодняшнего дня: точки — сколько задач на каждый день."""
-        today = date.today()
-        start = today - timedelta(days=3)
-        counts = a.tasks.due_counts(farm, start, 7)
-        names = T("weekdays").split(",")
-        self.ids.week_box.clear_widgets()
-        for i in range(7):
-            day = start + timedelta(days=i)
-            self.ids.week_box.add_widget(
-                _week_cell(names[day.weekday()], day.day, min(counts.get(day, 0), 3), day == today))
+
+def grading_inputs(screen):
+    """Поля замеров в screen.ids.fields. Создаются один раз: 22 поля на каждое открытие тормозят телефон."""
+    if not hasattr(screen, "inputs"):
+        screen.inputs = {}
+        for key, _ in GRADING_FIELDS:
+            screen.inputs[key] = MDTextField(mode="rectangle")  # название видно и в заполненном поле
+            screen.ids.fields.add_widget(screen.inputs[key])
+    for key, widget in screen.inputs.items():
+        widget.hint_text, widget.text = T("g_" + key), ""
+    return screen.inputs
+
+
+CARD_INPUTS = ("color", "birth_place", "litter_size", "exit_reason", "card_no")
 
 
 class FormScreen(MDScreen):
@@ -279,16 +477,32 @@ class FormScreen(MDScreen):
         self.is_new = animal_id is None
         self.passport_after_save = False
         self.state = {"breed": "arashan", "sex": "female", "status": "active",
-                      "birth_date": None, "father_id": None, "mother_id": None, "photo": ""}
+                      "birth_date": None, "arrival_date": None, "exit_date": None, "father_id": None, "mother_id": None, "photo": ""}
         an = a.animals.get(animal_id)
         self.orig_photo = an.photo if an else ""
         self.title_text = T("edit_animal") if an else T("add_animal")
         if an:
             self.state.update(breed=an.breed, sex=an.sex, status=an.status, birth_date=an.birth_date,
+                              arrival_date=an.arrival_date, exit_date=an.exit_date,
                               father_id=an.father_id, mother_id=an.mother_id, photo=an.photo)
         i.tag.text, i.name.text = (an.tag, an.name) if an else ("", "")
         i.chip.text, i.notes.text = (an.chip, an.notes) if an else ("", "")
+        for key in CARD_INPUTS:
+            i[key].text = getattr(an, key) if an else ""
+        rows = a.gradings.list_for(an) if an else []
+        self.last_grading, values = (rows[-1][0], rows[-1][1]) if rows else (None, {})
+        # вес из прежнего поля «вес при рождении» переносится в живой вес
+        self.birth_weight = an.birth_weight if an else ""
+        if not rows and self.birth_weight:
+            values = {"weight": self.birth_weight}
+        self.state["grading_date"] = self.last_grading.date if self.last_grading else date.today()
+        for key, widget in grading_inputs(self).items():
+            widget.text = values.get(key, "")
+        self.loaded_grading = self._grading_values()
         self.update_buttons()
+
+    def _grading_values(self):
+        return (self.state["grading_date"], {k: w.text.strip() for k, w in self.inputs.items()})
 
     def _parent_text(self, pid):
         p = app().animals.get(pid)
@@ -299,6 +513,9 @@ class FormScreen(MDScreen):
         i.breed_btn.text = f"{T('breed')}: {T('breed_' + s['breed'])}"
         i.sex_btn.text = f"{T('sex')}: {T(s['sex'])}"
         i.birth_btn.text = f"{T('birth_date')}: {fmt(s['birth_date'])}"
+        i.arrival_btn.text = f"{T('arrival_date')}: {fmt(s['arrival_date'])}"
+        i.exit_btn.text = f"{T('exit_date')}: {fmt(s['exit_date'])}"
+        i.grading_btn.text = f"{T('grading_date')}: {fmt(s['grading_date'])}"
         i.status_btn.text = f"{T('status')}: {T('st_' + s['status'])}"
         i.father_btn.text = f"{T('father')}: {self._parent_text(s['father_id'])}"
         i.mother_btn.text = f"{T('mother')}: {self._parent_text(s['mother_id'])}"
@@ -316,88 +533,19 @@ class FormScreen(MDScreen):
         self.ids.photo_img.opacity = 1 if ok else 0
 
     def pick_photo(self):
-        """Выбор фото из галереи/папки через файловый менеджер KivyMD."""
-        try:
-            if platform == "android":
-                try:
-                    from android.permissions import Permission, request_permissions
-                    request_permissions([Permission.READ_EXTERNAL_STORAGE])
-                except ImportError:
-                    pass
-                start = "/storage/emulated/0"
-            else:
-                start = os.path.expanduser("~")
-            self.fm = MDFileManager(exit_manager=self._close_fm, select_path=self._on_photo,
-                                    ext=[".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"])
-            self.fm.show(start)
-        except Exception:  # noqa: BLE001 — UI не должен падать из-за файлового менеджера
-            log.exception("file manager")
-            app().toast("err_photo")
+        pick_image(self._on_photo)
 
     def add_passport(self):
-        """Capture/select a passport photo and create the PDF after saving a new animal."""
+        """Снимок для паспорта нового животного; после сохранения открывается паспорт."""
         if self.animal_id is not None:
             return
         self.passport_after_save = True
         if platform != "android":
             self.pick_photo()
             return
-
-        photo_dir = os.path.join(app().user_data_dir, "passport_photos")
-        photo_path = os.path.join(photo_dir, uuid.uuid4().hex + ".jpg")
-        try:
-            from plyer import camera
-
-            os.makedirs(photo_dir, exist_ok=True)
-            camera.take_picture(filename=photo_path, on_complete=self._passport_photo_complete)
-        except Exception:  # noqa: BLE001 — report camera errors without losing the form
-            log.exception("take new animal passport photo")
-            self.passport_after_save = False
-            self._remove_captured_photo(photo_path)
-            app().toast("err_camera")
-
-    def _passport_photo_complete(self, path):
-        try:
-            photo_ready = bool(path) and os.path.isfile(path) and os.path.getsize(path) > 0
-        except OSError:
-            photo_ready = False
-        if not photo_ready:
-            self.passport_after_save = False
-            self._remove_captured_photo(path)
-            Clock.schedule_once(lambda *_: app().toast("err_camera"), 0)
-            return False
-        Clock.schedule_once(lambda *_: self._store_passport_photo(path), 0)
-        return False
-
-    def _store_passport_photo(self, path):
-        try:
-            result = app().animals.store_photo(path)
-            if not result.ok:
-                self.passport_after_save = False
-                app().toast(result.message)
-                return
-            self._drop_new_photo()
-            self.state["photo"] = result.data
-            self.update_buttons()
-        finally:
-            self._remove_captured_photo(path)
-
-    @staticmethod
-    def _remove_captured_photo(path):
-        if not path:
-            return
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            log.exception("remove temporary passport photo")
-
-    def _close_fm(self, *_):
-        self.fm.close()
+        capture_image(self._on_photo)
 
     def _on_photo(self, path):
-        self.fm.close()
         res = app().animals.store_photo(path)
         if not res.ok:
             app().toast(res.message)
@@ -428,6 +576,9 @@ class FormScreen(MDScreen):
     def pick_birth(self):
         pick_date(lambda d: self._set("birth_date", d), self.state["birth_date"], max_date=date.today())
 
+    def pick_card_date(self, key):
+        pick_date(lambda d: self._set(key, d), self.state[key], max_date=date.today())
+
     def pick_parent(self, which):
         a = app()
         sex = "male" if which == "father" else "female"
@@ -437,18 +588,33 @@ class FormScreen(MDScreen):
 
     def save(self):
         a, i = app(), self.ids
-        if self.passport_after_save and not self.state.get("photo"):
-            a.toast("err_camera")
-            return
-        data = dict(self.state, tag=i.tag.text, name=i.name.text, chip=i.chip.text, notes=i.notes.text)
+        data = dict(self.state, tag=i.tag.text, name=i.name.text, chip=i.chip.text, notes=i.notes.text,
+                    **{k: i[k].text for k in CARD_INPUTS})
+        day, values = self._grading_values()
+        # замеры сохраняются, только если их меняли; пустые поля ничего не стирают
+        new_grading = (day, values) != self.loaded_grading and any(values.values())
+        if new_grading:
+            checked = a.gradings.check(day, values)
+            if not checked.ok:
+                a.toast(checked.message)
+                return
+        data["birth_weight"] = "" if new_grading and values["weight"] else self.birth_weight
         res = a.animals.save(a.farm, self.animal_id, data)
         a.toast(res.message)
         if res.ok:
+            # фото теперь принадлежит животному: следующий load() не должен его удалить
+            self.orig_photo = self.state["photo"]
+            if new_grading:
+                # та же дата — исправление последней записи, другая дата — новый замер
+                same = self.last_grading and self.last_grading.date == day
+                graded = a.gradings.add(res.data.id, day, values, self.last_grading.id if same else None)
+                if not graded.ok:
+                    a.toast(graded.message)
             a.back()
             if self.passport_after_save:
                 self.passport_after_save = False
                 a.open_animal(res.data.id)
-                a.detail._create_passport(photo_path=res.data.photo or None)
+                a.open_passport(res.data.id)
 
 
 class PhotoView(Image):
@@ -486,6 +652,20 @@ class SoftCard(MDCard):
     pass
 
 
+class DocTile(MDCard):
+    """Цветная плитка раздела документов."""
+    title = StringProperty("")
+    caption = StringProperty("")
+    icon = StringProperty("")
+
+
+class ServiceCard(MDCard):
+    """Белая карточка быстрого действия: значок, синий заголовок, подпись."""
+    title = StringProperty("")
+    caption = StringProperty("")
+    icon = StringProperty("")
+
+
 class SectionLabel(MDLabel):
     pass
 
@@ -516,7 +696,7 @@ class DetailScreen(MDScreen):
         if not an:
             return
         self.ids.toolbar.title = label_of(an)
-        tint = list(a.brand_color)
+        tint = list(a.link_color)
 
         def muted_label(text):
             return MDLabel(text=text, adaptive_height=True, padding=(dp(6), dp(2)), font_style="Body2",
@@ -549,8 +729,8 @@ class DetailScreen(MDScreen):
         box.add_widget(hero)
 
         passport_button = MDRaisedButton(
-            text=T("passport_button"), size_hint_x=1,
-            on_release=lambda *_: self.export_passport())
+            text=T("open_passport"), size_hint=(1, None),
+            on_release=lambda *_: a.open_passport(an.id))
         box.add_widget(passport_button)
 
         # --- плитки: пол, возраст, потомство ---
@@ -633,159 +813,18 @@ class DetailScreen(MDScreen):
     def edit(self):
         app().open_form(self.animal_id)
 
-    def export_passport(self):
-        if platform == "android":
-            photo_dir = os.path.join(app().user_data_dir, "passport_photos")
-            photo_path = os.path.join(photo_dir, uuid.uuid4().hex + ".jpg")
-            try:
-                from plyer import camera
-
-                os.makedirs(photo_dir, exist_ok=True)
-                camera.take_picture(
-                    filename=photo_path,
-                    on_complete=self._passport_photo_complete,
-                )
-            except Exception:  # noqa: BLE001 — camera integration may fail on the device
-                log.exception("take passport photo")
-                try:
-                    os.remove(photo_path)
-                except FileNotFoundError:
-                    pass
-                app().toast("err_camera")
-            return
-
-        an = app().animals.get(self.animal_id)
-        self._create_passport(an.photo if an and an.photo else None)
-
-    def _passport_photo_complete(self, path):
-        try:
-            photo_ready = bool(path) and os.path.isfile(path) and os.path.getsize(path) > 0
-        except OSError:
-            photo_ready = False
-        if not photo_ready:
-            self._remove_captured_photo(path)
-            Clock.schedule_once(lambda *_: app().toast("err_camera"), 0)
-            return False
-        Clock.schedule_once(lambda *_: self._create_passport(path, captured=True), 0)
-        return False
-
-    def _create_passport(self, photo_path=None, captured=False):
-        a = app()
-        an = a.animals.get(self.animal_id)
-        if not an:
-            a.toast("err_not_found")
-            if captured:
-                self._remove_captured_photo(photo_path)
-            return
-
-        owner = a.farms.owner(a.farm)
-        father, mother = a.animals.parents(an)
-        age = age_parts(an.birth_date)
-        age_text = (f"{age[0]} {T('y_short')} {age[1]} {T('m_short')}" if age else T("not_set"))
-        owner_text = " · ".join(x for x in (owner.name if owner else "", owner.phone if owner else "") if x)
-
-        identity_fields = [
-            (T("farm"), a.farm.name if a.farm else T("not_set")),
-            (T("owner"), owner_text or T("not_set")),
-            (T("tag"), an.tag),
-            (T("name"), an.name or T("not_set")),
-            (T("chip"), an.chip or T("not_set")),
-            (T("breed"), T("breed_" + an.breed)),
-            (T("sex"), T(an.sex)),
-            (T("birth_date"), fmt(an.birth_date)),
-            (T("arrival_date"), fmt(an.arrival_date)),
-            (T("age"), age_text),
-            (T("status"), T("st_" + an.status)),
-        ]
-        origin_fields = [
-            (T("father"), label_of(father) if father else T("not_set")),
-            (T("mother"), label_of(mother) if mother else T("not_set")),
-        ]
-
-        health_records = []
-        for record in a.health.list_for(an):
-            lines = [f"{T('done_date')}: {fmt(record.done_date)}"]
-            if record.dose:
-                lines.append(f"{T('dose')}: {record.dose}")
-            if record.performer:
-                lines.append(f"{T('performer')}: {record.performer}")
-            if record.next_date:
-                lines.append(f"{T('next_date')}: {fmt(record.next_date)}")
-            health_records.append((f"{T('k_' + record.kind)} · {record.title}", lines))
-
-        repro_records = []
-        for event in a.repro.list_for(an):
-            lines = [f"{T('event_date')}: {fmt(event.event_date)}"]
-            if event.kind == "mating":
-                partner = a.animals.get(event.partner_id)
-                lines.append(f"{T('partner')}: {label_of(partner) if partner else T('not_set')}")
-            else:
-                lines.append(f"{T('males_count')}: {event.males}")
-                lines.append(f"{T('females_count')}: {event.females}")
-            repro_records.append((T("ev_" + event.kind), lines))
-
-        sections = {
-            "title": T("passport_title"),
-            "subtitle": f"{T('passport_generated')}: {fmt(date.today())}  ·  {T('tag')}: {an.tag}",
-            "identity": [(T("passport_identity"), identity_fields),
-                         (T("passport_origin"), origin_fields)],
-            "health_title": T("passport_health"),
-            "health": health_records,
-            "repro_title": T("passport_repro"),
-            "repro": repro_records,
-            "empty": T("no_records"),
-            "notes_title": T("notes"),
-            "notes": an.notes,
-        }
-
-        try:
-            if platform == "android":
-                output_dir = os.path.join(a.user_data_dir, "passports")
-            else:
-                output_dir = downloads_directory() or os.path.join(a.user_data_dir, "passports")
-            path = create_animal_passport(
-                an, sections, output_dir, photo_path=photo_path or an.photo or None)
-            if platform == "android":
-                try:
-                    is_public = publish_to_android_downloads(path)
-                except Exception:  # noqa: BLE001 — fallback to the app's private copy
-                    log.exception("publish animal passport")
-                    is_public = False
-            else:
-                is_public = output_dir == downloads_directory()
-            a.toast("passport_saved" if is_public else "passport_saved_private")
-        except Exception:  # noqa: BLE001 — PDF export should not interrupt animal records
-            log.exception("create animal passport")
-            a.toast("err_passport")
-        finally:
-            if captured:
-                self._remove_captured_photo(photo_path)
-
-    @staticmethod
-    def _remove_captured_photo(path):
-        if not path:
-            return
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            log.exception("remove captured passport photo")
-
     def add_record(self):
         a = app()
         an = a.animals.get(self.animal_id)
-        opts = [("health", T("add_record"))]
+        opts = [("health", T("add_record")), ("grading", T("add_grading"))]
         if an and an.sex == "female":
             opts += [("mating", T("ev_mating")), ("lambing", T("ev_lambing"))]
         choose_dialog(T("add_event"), opts,
-                      lambda v: a.open_health(self.animal_id) if v == "health" else a.open_repro(self.animal_id, v))
+                      lambda v: a.open_health(self.animal_id) if v == "health" else
+                      a.open_grading(self.animal_id) if v == "grading" else a.open_repro(self.animal_id, v))
 
     def confirm_delete(self):
-        holder = {}
-
-        def _do(*_):
-            holder["dlg"].dismiss()
+        def delete():
             a = app()
             res = a.animals.delete(self.animal_id)
             a.toast(res.message)
@@ -793,11 +832,7 @@ class DetailScreen(MDScreen):
                 self.trail = []
                 a.go_home(reset=False)
 
-        holder["dlg"] = MDDialog(
-            text=T("confirm_delete"),
-            buttons=[MDFlatButton(text=T("cancel"), on_release=lambda *_: holder["dlg"].dismiss()),
-                     MDFlatButton(text=T("delete"), on_release=_do)])
-        holder["dlg"].open()
+        confirm(T("confirm_delete"), delete)
 
 
 class HealthScreen(MDScreen):
@@ -905,3 +940,222 @@ class TaskScreen(MDScreen):
         a.toast(res.message)
         if res.ok:
             a.back()
+
+
+class PassportScreen(MDScreen):
+    """Паспорт животного на экране: документ можно посмотреть, PDF — по отдельной кнопке."""
+    animal_id = None
+
+    def on_pre_enter(self, *args):
+        self.render()
+
+    def render(self):
+        a, box = app(), self.ids.body
+        box.clear_widgets()
+        an = a.animals.get(self.animal_id)
+        if not an:
+            return
+        data = passport_sections(an)
+
+        def text(value, style="Body2", color=None):
+            return MDLabel(text=str(value), adaptive_height=True, font_style=style,
+                           theme_text_color="Custom", text_color=color or a.ink_color)
+
+        def block(title):
+            card = SoftCard(padding=(dp(16), dp(14)), spacing=dp(10))
+            card.add_widget(text(title, "Subtitle1"))
+            box.add_widget(card)
+            return card
+
+        head = PassportHead(title=an.name or an.tag, subtitle=f"{T('tag')}: {an.tag}",
+                            caption=f"{data['title']}\n({T('card_kind')})",
+                            source=an.photo if an.photo and os.path.exists(an.photo) else "")
+        box.add_widget(head)
+        for title, fields in data["identity"]:
+            card = block(title)
+            for label, value in fields:
+                pair = MDBoxLayout(orientation="vertical", adaptive_height=True)
+                pair.add_widget(text(label, "Caption", a.muted_color))
+                pair.add_widget(text(value, "Body1"))
+                card.add_widget(pair)
+
+        def table_row(card, label, values, style):
+            row = MDBoxLayout(adaptive_height=True, spacing=dp(6))
+            name = text(label, "Caption", a.muted_color)
+            name.size_hint_x, name.pos_hint = 1.6, {"top": 1}
+            row.add_widget(name)
+            for value in values:
+                cell = text(value, style)
+                cell.halign = "center"
+                cell.pos_hint = {"top": 1}  # строки с длинным примечанием выравниваются по верху
+                row.add_widget(cell)
+            card.add_widget(row)
+
+        card = block(data["grading_title"])
+        card.spacing = dp(6)
+        dates = data["grading_dates"]
+        if not dates:
+            card.add_widget(text(data["empty"], color=a.muted_color))
+        for start in range(0, len(dates), 2):  # по две даты в ряд: больше на телефоне не читается
+            table_row(card, data["grading_date_label"], dates[start:start + 2], "Subtitle2")
+            for label, values in data["grading_rows"]:
+                table_row(card, label, values[start:start + 2], "Body2")
+        box.add_widget(MDRaisedButton(text=T("add_grading"), size_hint=(1, None),
+                                      on_release=lambda *_: a.open_grading(an.id)))
+        if dates:
+            box.add_widget(MDRectangleFlatButton(text=T("delete_grading"), size_hint=(1, None),
+                                                 on_release=lambda *_: self.delete_grading()))
+        for title, records in ((data["health_title"], data["health"]), (data["repro_title"], data["repro"])):
+            card = block(title)
+            if not records:
+                card.add_widget(text(data["empty"], color=a.muted_color))
+            for record_title, lines in records:
+                card.add_widget(text(record_title, "Subtitle2"))
+                card.add_widget(text("\n".join(lines), "Caption", a.muted_color))
+        if data["notes"]:
+            block(data["notes_title"]).add_widget(text(data["notes"]))
+
+        box.add_widget(SectionLabel(text=T("documents")))
+        for doc in a.documents.list_for(a.farm, an.id):
+            box.add_widget(doc_row(doc))
+        box.add_widget(MDRectangleFlatButton(text=T("scan_doc"), size_hint=(1, None),
+                                             on_release=lambda *_: scan_document(an.id, self.render)))
+        box.add_widget(MDRaisedButton(text=T("download_pdf"), size_hint=(1, None),
+                                      on_release=lambda *_: self.export_pdf()))
+
+    def delete_grading(self):
+        a = app()
+        rows = a.gradings.list_for(a.animals.get(self.animal_id))
+
+        def delete(grading_id):
+            def yes():
+                a.toast(a.gradings.delete(grading_id).message)
+                self.render()
+
+            confirm(T("confirm_delete_grading"), yes)
+
+        choose_dialog(T("delete_grading"), [(g.id, fmt(g.date)) for g, _ in rows], delete)
+
+    def export_pdf(self):
+        a = app()
+        an = a.animals.get(self.animal_id)
+        if not an:
+            a.toast("err_not_found")
+            return
+        try:
+            from ..passport import create_animal_passport, downloads_directory, publish_to_android_downloads
+            if platform == "android":
+                output_dir = os.path.join(a.user_data_dir, "passports")
+            else:
+                output_dir = downloads_directory() or os.path.join(a.user_data_dir, "passports")
+            path = create_animal_passport(an, passport_sections(an), output_dir, photo_path=an.photo or None)
+            if platform == "android":
+                try:
+                    is_public = publish_to_android_downloads(path)
+                except Exception:  # noqa: BLE001 — fallback to the app's private copy
+                    log.exception("publish animal passport")
+                    is_public = False
+            else:
+                is_public = output_dir == downloads_directory()
+            a.toast("passport_saved" if is_public else "passport_saved_private")
+        except Exception:  # noqa: BLE001 — PDF export should not interrupt animal records
+            log.exception("create animal passport")
+            a.toast("err_passport")
+
+
+class GradingScreen(MDScreen):
+    """Ввод одной бонитировки: поля в порядке племенной карточки."""
+
+    def load(self, animal_id):
+        self.animal_id, self.day = animal_id, date.today()
+        grading_inputs(self)
+        self.update_buttons()
+
+    def update_buttons(self):
+        self.ids.date_btn.text = f"{T('grading_date')}: {fmt(self.day)}"
+
+    def _set_day(self, value):
+        self.day = value
+        self.update_buttons()
+
+    def pick_day(self):
+        pick_date(self._set_day, self.day, max_date=date.today())
+
+    def save(self):
+        a = app()
+        res = a.gradings.add(self.animal_id, self.day, {k: w.text for k, w in self.inputs.items()})
+        a.toast(res.message)
+        if res.ok:
+            a.back()
+
+
+class PassportHead(MDCard):
+    """Верх паспорта: синяя полоса с фото, кличкой и номером."""
+    source = StringProperty("")
+    title = StringProperty("")
+    subtitle = StringProperty("")
+    caption = StringProperty("")
+
+
+class PassportsScreen(MDScreen):
+    """Все паспорта: карточка на каждое животное, нажатие открывает паспорт."""
+    shown = PAGE_SIZE
+
+    def on_pre_enter(self, *args):
+        self.render()
+
+    def render(self):
+        a, box = app(), self.ids.body
+        box.clear_widgets()
+        animals = a.animals.search(a.farm)
+        if not animals:
+            box.add_widget(empty_state("card-account-details", T("no_animals")))
+
+        def make(an):
+            card = PassportHead(title=an.name or an.tag, subtitle=f"{T('tag')}: {an.tag}",
+                                caption=f"{T('breed_' + an.breed)} · {T(an.sex)}",
+                                source=an.photo if an.photo and os.path.exists(an.photo) else "",
+                                ripple_behavior=True)
+            card.bind(on_release=lambda *_, aid=an.id: a.open_passport(aid))
+            return card
+
+        fill_paged(box, animals, make, self, "shown")
+
+
+class DocsScreen(MDScreen):
+    animal_id = None
+
+    def on_pre_enter(self, *args):
+        self.render()
+
+    def render(self):
+        a, box = app(), self.ids.body
+        box.clear_widgets()
+        docs = a.documents.list_for(a.farm, self.animal_id)
+        if not docs:
+            box.add_widget(empty_state("file-document-outline", T("no_docs")))
+        for doc in docs:
+            box.add_widget(doc_row(doc))
+
+    def scan(self):
+        scan_document(self.animal_id, self.render)
+
+
+class DocViewScreen(MDScreen):
+    doc_id = None
+    title_text = StringProperty("")
+    source = StringProperty("")
+
+    def on_pre_enter(self, *args):
+        doc = app().documents.get(self.doc_id)
+        self.title_text = T("doc_" + doc.kind) if doc else ""
+        self.source = doc.path if doc and os.path.exists(doc.path) else ""
+
+    def confirm_delete(self):
+        def delete():
+            res = app().documents.delete(self.doc_id)
+            app().toast(res.message)
+            if res.ok:
+                app().back()
+
+        confirm(T("confirm_delete_doc"), delete)
