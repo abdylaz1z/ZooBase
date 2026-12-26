@@ -138,8 +138,9 @@ class AnimalController:
             items = [a for a in items if needle in f"{a.tag} {a.name} {a.chip}".casefold()]
         return items
 
-    def candidates(self, farm, sex: str, exclude_id=None) -> list:
-        return [a for a in self.search(farm, sex=sex) if a.id != exclude_id]
+    def candidates(self, farm, sex: str, exclude_id=None, live_only=False) -> list:
+        return [a for a in self.search(farm, sex=sex) if a.id != exclude_id
+                and (not live_only or a.status in LIVE_STATUSES)]
 
     photo_dir = ""  # задаётся в main.py: папка данных приложения / photos
     documents = None  # задаётся в main.py: DocumentController (удаление сканов вместе с животным)
@@ -162,8 +163,8 @@ class AnimalController:
     def remove_photo(self, path: str) -> None:
         """Удаляет файл фото, только если он лежит в папке приложения."""
         try:
-            root = os.path.abspath(self.photo_dir) if self.photo_dir else None
-            if path and root and os.path.abspath(path).startswith(root) and os.path.exists(path):
+            root = os.path.abspath(self.photo_dir) + os.sep  # sep: «photos_old/...» не считается папкой фото
+            if path and self.photo_dir and os.path.abspath(path).startswith(root) and os.path.exists(path):
                 os.remove(path)
         except OSError:
             log.exception("remove photo")
@@ -412,7 +413,9 @@ class TaskController:
         try:
             q = (Task.select(Task, Animal).join(Animal, JOIN.LEFT_OUTER)
                  .where(Task.farm == farm, Task.done == False,  # noqa: E712
-                        Task.due_date <= today + timedelta(days=SOON_DAYS))
+                        Task.due_date <= today + timedelta(days=SOON_DAYS),
+                        # проданные/павшие не висят в ленте; при возврате статуса задачи вернутся
+                        Task.animal.is_null() | Animal.status.in_(LIVE_STATUSES))
                  .order_by(Task.due_date, Task.id))
             for t in q:
                 key = "overdue" if t.due_date < today else "today" if t.due_date == today else "soon"
@@ -455,8 +458,8 @@ class TaskController:
         """animal_id -> 'red' (просрочено) | 'yellow' (скоро)."""
         today, res = date.today(), {}
         try:
-            q = Task.select().where(Task.farm == farm, Task.done == False,  # noqa: E712
-                                    Task.animal.is_null(False),
+            q = Task.select().join(Animal).where(Task.farm == farm, Task.done == False,  # noqa: E712
+                                                 Animal.status.in_(LIVE_STATUSES),
                                     Task.due_date <= today + timedelta(days=WARN_DAYS))
             for t in q:
                 if t.due_date < today:

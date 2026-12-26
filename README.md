@@ -39,10 +39,8 @@ ZooBase — мобильное приложение для учёта сельс
 │   ├── models.py            # модели SQLite + инициализация БД
 │   ├── views/               # экраны, layout и KV-файлы
 │   └── __init__.py
+├── tests/                   # проверки: python tests/test_card.py и др.
 ├── .gitignore
-├── setup_ci.py
-├── fix_ci.py
-├── patch_photo_tasks.py
 └── README.md
 ```
 
@@ -73,7 +71,16 @@ pip install -r requirements.txt
 ## Запуск приложения
 
 ```bash
-python main.py либо venv313/bin/python main.py 
+python main.py
+```
+
+Проверки (последней нужен экран, на сервере — `xvfb-run -a`):
+
+```bash
+python tests/test_card.py
+python tests/test_documents.py
+python tests/test_tasks.py
+python tests/test_photo.py
 ```
 
 После запуска приложение создаст локальную SQLite-базу данных в пользовательской директории устройства и начнёт работу с возможностью регистрации хозяйства.

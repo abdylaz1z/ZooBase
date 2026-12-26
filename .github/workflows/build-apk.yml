@@ -4,6 +4,20 @@ on:
   push:
     branches: [main]
 jobs:
+  tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: pip install -r requirements.txt
+      - run: |
+          python tests/test_card.py
+          python tests/test_documents.py
+          python tests/test_tasks.py
+          xvfb-run -a python tests/test_photo.py
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -20,6 +34,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y git zip unzip autoconf automake libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev ccache
+      # SDK/NDK и собранные рецепты: без кэша каждая сборка качает и компилирует всё заново
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            .buildozer
+          key: buildozer-${{ hashFiles('buildozer.spec') }}
       - name: Install Buildozer
         run: pip install --upgrade buildozer "cython<3.1" virtualenv
       - name: Build APK

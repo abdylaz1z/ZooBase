@@ -81,6 +81,26 @@ class TestApp(main.ZooBaseApp):
             assert self.animals.get(old.id).birth_weight == "55"
             from zoobase.views.screens import passport_sections
             assert ("Живой вес, кг", "55") in passport_sections(self.animals.get(old.id))["identity"][0][1]
+
+            # длинный список выбора: показано не больше LIST_LIMIT, остальное находится поиском
+            from zoobase.config import LIST_LIMIT
+            from zoobase.views.screens import choose_dialog
+            picked = []
+            dlg = choose_dialog("x", [(n, f"овца {n}") for n in range(400)], picked.append)
+            box, field = dlg.content_cls.children
+            assert len(box.children[0].children) == LIST_LIMIT
+            field.text = "овца 350"
+            Clock.schedule_once(lambda dt: self.check_search(box, picked), .5)  # поиск срабатывает с задержкой
+        except BaseException:
+            self.stop()
+            raise
+
+    def check_search(self, box, picked):
+        try:
+            items = box.children[0].children
+            assert [i.text for i in items] == ["овца 350"]
+            items[0].dispatch("on_release")
+            assert picked == [350]
             done.append(True)
         finally:
             self.stop()

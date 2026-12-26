@@ -85,7 +85,7 @@ def fill_paged(box, items, make, screen, attr):
 
 
 def choose_dialog(title, options, on_pick):
-    """Диалог выбора из списка [(значение, подпись), ...]."""
+    """Диалог выбора из списка [(значение, подпись), ...]; в длинном списке есть поиск."""
     holder = {}
 
     def make(value, text):
@@ -95,13 +95,29 @@ def choose_dialog(title, options, on_pick):
         return OneLineListItem(text=text, on_release=_pick)
 
     lst = MDList()
-    for v, t in options:
-        lst.add_widget(make(v, t))
+
+    def fill(needle=""):
+        lst.clear_widgets()
+        needle = needle.strip().casefold()
+        # строк не больше LIST_LIMIT: сотни виджетов тормозят телефон, остальное находится поиском
+        for v, t in [o for o in options if needle in o[1].casefold()][:LIST_LIMIT]:
+            lst.add_widget(make(v, t))
+
+    fill()
     box = MDScrollView(size_hint_y=None, height=min(dp(56) * len(options), dp(320)))
     box.add_widget(lst)
-    dlg = MDDialog(title=title, type="custom", content_cls=box)
+    content = box
+    if len(options) > 10:
+        field = MDTextField(hint_text=T("search"), mode="round")
+        later = Clock.create_trigger(lambda dt: fill(field.text), .3)
+        field.bind(text=lambda *_: later())
+        content = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
+        content.add_widget(field)
+        content.add_widget(box)
+    dlg = MDDialog(title=title, type="custom", content_cls=content)
     holder["dlg"] = dlg
     dlg.open()
+    return dlg
 
 
 def pick_date(callback, initial=None, max_date=None):
@@ -120,27 +136,31 @@ def pick_date(callback, initial=None, max_date=None):
 
 def pick_image(on_pick):
     """Выбор картинки из галереи/папки через файловый менеджер KivyMD."""
+    def show(start):
+        try:
+            def select(path):
+                manager.close()
+                on_pick(path)
+
+            manager = MDFileManager(exit_manager=lambda *_: manager.close(), select_path=select,
+                                    ext=[".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"])
+            manager.show(start)
+        except Exception:  # noqa: BLE001 — UI не должен падать из-за файлового менеджера
+            log.exception("file manager")
+            app().toast("err_photo")
+
+    if platform != "android":
+        show(os.path.expanduser("~"))
+        return
     try:
-        if platform == "android":
-            try:
-                from android.permissions import Permission, request_permissions
-                request_permissions([Permission.READ_EXTERNAL_STORAGE])
-            except ImportError:
-                pass
-            start = "/storage/emulated/0"
-        else:
-            start = os.path.expanduser("~")
-
-        def select(path):
-            manager.close()
-            on_pick(path)
-
-        manager = MDFileManager(exit_manager=lambda *_: manager.close(), select_path=select,
-                                ext=[".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"])
-        manager.show(start)
-    except Exception:  # noqa: BLE001 — UI не должен падать из-за файлового менеджера
-        log.exception("file manager")
-        app().toast("err_photo")
+        from android.permissions import Permission, request_permissions
+        # Android 13+ даёт фото только по READ_MEDIA_IMAGES; лишнее из пары система просто отклонит.
+        # Менеджер открываем после ответа, иначе при первом запуске папки пустые.
+        request_permissions([Permission.READ_MEDIA_IMAGES, Permission.READ_EXTERNAL_STORAGE],
+                            lambda *_: Clock.schedule_once(lambda dt: show("/storage/emulated/0")))
+    except Exception:  # noqa: BLE001 — без разрешения пробуем открыть как есть
+        log.exception("storage permission")
+        show("/storage/emulated/0")
 
 
 def capture_image(on_photo):
@@ -898,7 +918,7 @@ class ReproScreen(MDScreen):
 
     def pick_partner(self):
         a = app()
-        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.candidates(a.farm, "male")]
+        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.candidates(a.farm, "male", live_only=True)]
         choose_dialog(T("partner"), opts, lambda v: self._set("partner_id", v))
 
     def save(self):
@@ -931,7 +951,7 @@ class TaskScreen(MDScreen):
 
     def pick_animal(self):
         a = app()
-        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.search(a.farm)[:LIST_LIMIT]]
+        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.search(a.farm)]
         choose_dialog(T("task_animal"), opts, lambda v: self._set("animal_id", v))
 
     def save(self):
