@@ -138,9 +138,8 @@ class AnimalController:
             items = [a for a in items if needle in f"{a.tag} {a.name} {a.chip}".casefold()]
         return items
 
-    def candidates(self, farm, sex: str, exclude_id=None, live_only=False) -> list:
-        return [a for a in self.search(farm, sex=sex) if a.id != exclude_id
-                and (not live_only or a.status in LIVE_STATUSES)]
+    def candidates(self, farm, sex: str, exclude_id=None) -> list:
+        return [a for a in self.search(farm, sex=sex) if a.id != exclude_id]
 
     photo_dir = ""  # задаётся в main.py: папка данных приложения / photos
     documents = None  # задаётся в main.py: DocumentController (удаление сканов вместе с животным)
@@ -445,8 +444,12 @@ class TaskController:
             if len(title) > 120:
                 return Result(False, "err_too_long")
             animal_id = d.get("animal_id")
-            if animal_id and not Animal.select().where(Animal.id == animal_id, Animal.farm == farm).exists():
-                return Result(False, "err_not_found")
+            if animal_id:
+                animal = Animal.get_or_none(Animal.id == animal_id, Animal.farm == farm)
+                if not animal:
+                    return Result(False, "err_not_found")
+                if animal.status not in LIVE_STATUSES:  # такую задачу лента не покажет
+                    return Result(False, "err_animal_inactive")
             Task.create(farm=farm, animal=animal_id, kind="task", title=title,
                         due_date=d.get("due_date") or date.today())
             return Result(True, "saved")

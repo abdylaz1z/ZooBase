@@ -32,8 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert animals.save(farm, ewe.id, base).ok
     assert overdue_titles() == ["Ящур"]
 
-    # партнёр для случки — только живые бараны, родителем может быть и павший
-    assert animals.candidates(farm, "male", live_only=True) == []
+    # выбывшему животному новую задачу не поставить: лента её всё равно не покажет
+    assert tasks.add(farm, dict(title="Стрижка", animal_id=ram.id)).message == "err_animal_inactive"
+    # партнёр в случке/ягнении — любой баран: отец ягнят мог выбыть за 5 месяцев суягности
     assert [a.id for a in animals.candidates(farm, "male")] == [ram.id]
 
     # удаляется только файл из папки фото, не из соседней с похожим именем

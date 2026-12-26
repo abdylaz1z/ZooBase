@@ -24,7 +24,7 @@ from kivymd.uix.screen import MDScreen
 from kivymd.uix.textfield import MDTextField
 
 from ..camera import take_photo
-from ..config import (BREEDS, DATE_FMT, DOC_KINDS, GRADING_FIELDS, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, PAGE_SIZE, RED, SEXES,
+from ..config import (BREEDS, DATE_FMT, DOC_KINDS, GRADING_FIELDS, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, LIVE_STATUSES, PAGE_SIZE, RED, SEXES,
                       STATUSES, YELLOW)
 from ..controllers import age_parts
 
@@ -918,7 +918,7 @@ class ReproScreen(MDScreen):
 
     def pick_partner(self):
         a = app()
-        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.candidates(a.farm, "male", live_only=True)]
+        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.candidates(a.farm, "male")]
         choose_dialog(T("partner"), opts, lambda v: self._set("partner_id", v))
 
     def save(self):
@@ -951,7 +951,8 @@ class TaskScreen(MDScreen):
 
     def pick_animal(self):
         a = app()
-        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.search(a.farm)]
+        opts = [(None, T("not_set"))] + [(x.id, label_of(x)) for x in a.animals.search(a.farm)
+                                          if x.status in LIVE_STATUSES]
         choose_dialog(T("task_animal"), opts, lambda v: self._set("animal_id", v))
 
     def save(self):
