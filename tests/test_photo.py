@@ -86,25 +86,62 @@ class TestApp(main.ZooBaseApp):
             from zoobase.config import LIST_LIMIT
             from zoobase.views.screens import choose_dialog
             picked = []
-            dlg = choose_dialog("x", [(n, f"овца {n}") for n in range(400)], picked.append)
+            options = [(None, "не указано")] + [(n, f"овца {n}") for n in range(400)]
+            dlg = choose_dialog("x", options, picked.append)
             box, field = dlg.content_cls.children
-            assert len(box.children[0].children) == LIST_LIMIT
+            rows = box.children[0].children
+            assert len(rows) == LIST_LIMIT + 1 and rows[0].text.endswith(": 351")  # + подсказка «ещё не показано: 351»
+            field.text = "овца 3"
             field.text = "овца 350"
-            Clock.schedule_once(lambda dt: self.check_search(box, picked), .5)  # поиск срабатывает с задержкой
+            Clock.schedule_once(lambda dt: self.step(self.check_search, box, field, picked), 1)  # поиск с задержкой
         except BaseException:
             self.stop()
             raise
 
-    def check_search(self, box, picked):
+    def step(self, check, *args):
         try:
-            items = box.children[0].children
-            assert [i.text for i in items] == ["овца 350"]
-            items[0].dispatch("on_release")
-            assert picked == [350]
-            done.append(True)
-        finally:
+            check(*args)
+        except BaseException:
             self.stop()
+            raise
 
+    def check_search(self, box, field, picked):
+        items = box.children[0].children
+        assert [i.text for i in items] == ["овца 350", "не указано"], "«не указано» остаётся при поиске"
+        items[0].dispatch("on_release")
+        assert picked == [350]
+        field.text = "баран"
+        Clock.schedule_once(lambda dt: self.step(self.check_nothing, box), .5)
+
+    def check_nothing(self, box):
+        from zoobase.i18n import tr
+        assert box.children[0].children[0].text == tr("nothing_found")
+        self.check_permission()
+
+    def check_permission(self):
+        """Ответ на запрос доступа к фото: отказ — подсказка, согласие — файловый менеджер."""
+        import types
+        from zoobase.views import screens
+        answers, toasts, shown = [], [], []
+        fake = types.ModuleType("android.permissions")
+        fake.Permission = types.SimpleNamespace(READ_MEDIA_IMAGES="img", READ_EXTERNAL_STORAGE="ext")
+        fake.request_permissions = lambda perms, callback: callback(perms, answers.pop(0))
+        sys.modules["android.permissions"] = fake
+        screens.platform = "android"
+        self.toast = toasts.append
+        screens.MDFileManager = lambda **kw: types.SimpleNamespace(show=shown.append)
+        answers[:] = [[False, False], [True, False]]
+        screens.pick_image(print)
+        screens.pick_image(print)
+
+        def verify(dt):
+            try:
+                assert toasts == ["err_gallery_denied"] and shown == ["/storage/emulated/0"], (toasts, shown)
+                done.append(True)
+            finally:
+                self.stop()
+
+        Clock.schedule_once(verify, .1)
 
 TestApp().run()
 assert done

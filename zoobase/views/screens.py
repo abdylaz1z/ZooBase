@@ -99,9 +99,16 @@ def choose_dialog(title, options, on_pick):
     def fill(needle=""):
         lst.clear_widgets()
         needle = needle.strip().casefold()
-        # строк не больше LIST_LIMIT: сотни виджетов тормозят телефон, остальное находится поиском
-        for v, t in [o for o in options if needle in o[1].casefold()][:LIST_LIMIT]:
+        # «Не указано» (None) остаётся всегда: выбор можно сбросить, не стирая поиск
+        found = [o for o in options if o[0] is None or needle in o[1].casefold()]
+        # строк не больше LIST_LIMIT: каждая строка — тяжёлый виджет, остальное находится поиском
+        for v, t in found[:LIST_LIMIT]:
             lst.add_widget(make(v, t))
+        hidden = len(found) - LIST_LIMIT
+        if hidden > 0 or not any(v is not None for v, _ in found):
+            lst.add_widget(MDLabel(text=f"{T('more_hidden')}: {hidden}" if hidden > 0 else T("nothing_found"),
+                                   halign="center", adaptive_height=True, padding=(dp(8), dp(12)),
+                                   theme_text_color="Custom", text_color=app().muted_color))
 
     fill()
     box = MDScrollView(size_hint_y=None, height=min(dp(56) * len(options), dp(320)))
@@ -110,7 +117,8 @@ def choose_dialog(title, options, on_pick):
     if len(options) > 10:
         field = MDTextField(hint_text=T("search"), mode="round")
         later = Clock.create_trigger(lambda dt: fill(field.text), .3)
-        field.bind(text=lambda *_: later())
+        # cancel+запуск: список строится через 0,3 с после последней буквы, а не первой
+        field.bind(text=lambda *_: (later.cancel(), later()))
         content = MDBoxLayout(orientation="vertical", adaptive_height=True, spacing=dp(8))
         content.add_widget(field)
         content.add_widget(box)
@@ -156,8 +164,11 @@ def pick_image(on_pick):
         from android.permissions import Permission, request_permissions
         # Android 13+ даёт фото только по READ_MEDIA_IMAGES; лишнее из пары система просто отклонит.
         # Менеджер открываем после ответа, иначе при первом запуске папки пустые.
-        request_permissions([Permission.READ_MEDIA_IMAGES, Permission.READ_EXTERNAL_STORAGE],
-                            lambda *_: Clock.schedule_once(lambda dt: show("/storage/emulated/0")))
+        def answered(_permissions, granted):  # вызывается в потоке Android, интерфейс — через Clock
+            Clock.schedule_once(lambda dt: show("/storage/emulated/0") if any(granted)
+                                else app().toast("err_gallery_denied"))
+
+        request_permissions([Permission.READ_MEDIA_IMAGES, Permission.READ_EXTERNAL_STORAGE], answered)
     except Exception:  # noqa: BLE001 — без разрешения пробуем открыть как есть
         log.exception("storage permission")
         show("/storage/emulated/0")
@@ -549,7 +560,8 @@ class FormScreen(MDScreen):
         path = self.state.get("photo") or ""
         ok = bool(path) and os.path.exists(path)
         self.has_photo = ok
-        self.ids.photo_img.source = path if ok else ""
+        if ok:  # source="" во время фоновой загрузки роняет AsyncImage в Kivy: старое фото просто прячем
+            self.ids.photo_img.source = path
         self.ids.photo_img.opacity = 1 if ok else 0
 
     def pick_photo(self):
