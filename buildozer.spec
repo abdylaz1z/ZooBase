@@ -4,7 +4,7 @@ package.name = zoobase
 package.domain = kg.zoobase
 source.dir = .
 source.include_exts = py,kv,png,jpg,ttf,txt
-version = 0.3.0
+version = 0.3.1
 source.exclude_dirs = .buildozer, .git, .venv, venv, venv313, bin, __pycache__, tests, article, founder
 requirements = python3==3.11.9,hostpython3==3.11.9,kivy==2.3.1,kivymd==1.2.0,pillow,fpdf2,plyer,sqlite3,peewee
 icon.filename = %(source.dir)s/icon.png
