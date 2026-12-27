@@ -349,15 +349,15 @@
 <HomeScreen>:
     MDBottomNavigation:
         id: nav
-        panel_color: app.surface_color
+        panel_color: app.canvas_color  # под стеклянной капсулой (zoobase/glass_nav.py)
         text_color_normal: app.muted_color
         text_color_active: app.link_color
-        selected_color_background: app.accent_color
+        selected_color_background: 0, 0, 0, 0  # выбранную вкладку подсвечивает линза
         MDBottomNavigationItem:
             name: "tab_profile"
             text: app.t("tab_home", app.lang)
             icon: "home-variant-outline"
-            panel_color: app.surface_color
+            panel_color: 0, 0, 0, 0
             on_tab_press: root.refresh_profile()
             MDBoxLayout:
                 md_bg_color: app.canvas_color
@@ -525,7 +525,7 @@
             name: "tab_tasks"
             text: app.t("tab_tasks", app.lang)
             icon: "calendar-check"
-            panel_color: app.surface_color
+            panel_color: 0, 0, 0, 0
             on_tab_press: root.refresh_tasks()
             MDFloatLayout:
                 MDBoxLayout:
@@ -546,7 +546,7 @@
             name: "tab_animals"
             text: app.t("tab_animals", app.lang)
             icon: "sheep"
-            panel_color: app.surface_color
+            panel_color: 0, 0, 0, 0
             on_tab_press: root.refresh_animals()
             MDFloatLayout:
                 MDBoxLayout:

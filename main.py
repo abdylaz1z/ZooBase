@@ -28,6 +28,7 @@ from kivymd.uix.toolbar import MDTopAppBar  # noqa: E402
 from zoobase.config import DB_FILENAME  # noqa: E402
 from zoobase.controllers import (AnimalController, DocumentController, FarmController,  # noqa: E402
                                  GradingController, HealthController, ReproController, SettingsController, TaskController)
+from zoobase.glass_nav import GlassNav  # noqa: E402
 from zoobase.i18n import tr  # noqa: E402
 from zoobase.models import init_db  # noqa: E402
 from zoobase.views.screens import (DetailScreen, DocsScreen, DocViewScreen, FormScreen,  # noqa: E402
@@ -83,6 +84,7 @@ class ZooBaseApp(MDApp):
         self.sm = MDScreenManager()
         self.register = RegisterScreen(name="register")
         self.home = HomeScreen(name="home")
+        self.glass = GlassNav(self.home.ids.nav)
         self.form = FormScreen(name="form")
         self.detail = DetailScreen(name="detail")
         self.health_screen = HealthScreen(name="health")
