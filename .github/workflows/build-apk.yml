@@ -48,7 +48,7 @@ jobs:
           path: |
             ~/.buildozer
             !~/.buildozer/**/*.zip
-          key: buildozer-sdk-api33-ndk25b-v1.6.0  # при смене android.api/ndk поменять ключ
+          key: buildozer-sdk-api36-ndk28c-v1.6.0  # при смене android.api/ndk поменять ключ
       - uses: actions/cache@v4
         with:
           path: .buildozer

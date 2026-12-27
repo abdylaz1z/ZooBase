@@ -12,10 +12,13 @@ from kivy.config import Config
 Config.set("kivy", "exit_on_escape", "0")
 
 from kivy.core.text import LabelBase  # noqa: E402
+from kivy.clock import Clock  # noqa: E402
 from kivy.core.window import Window  # noqa: E402
 from kivy.lang import Builder  # noqa: E402
 from kivy.metrics import dp  # noqa: E402
 from kivy.properties import ListProperty, StringProperty  # noqa: E402
+from kivy.uix.boxlayout import BoxLayout  # noqa: E402
+from kivy.utils import platform  # noqa: E402
 from kivymd.app import MDApp  # noqa: E402
 from kivymd.uix.label import MDLabel  # noqa: E402
 from kivymd.uix.screenmanager import MDScreenManager  # noqa: E402
@@ -97,7 +100,25 @@ class ZooBaseApp(MDApp):
         self._style_toolbars()
         self.sm.current = "home" if self.farm else "register"
         Window.bind(on_keyboard=self.on_key)
-        return self.sm
+        self.frame = BoxLayout()  # padding под системные панели Android 15+ (fit_system_bars)
+        self.frame.add_widget(self.sm)
+        return self.frame
+
+    def on_start(self):
+        if platform == "android":
+            self.fit_system_bars()
+
+    def fit_system_bars(self, *_):
+        from zoobase import system_bars
+        try:
+            bars = system_bars.insets()
+            if bars is None:  # окно ещё не прикреплено к экрану
+                Clock.schedule_once(self.fit_system_bars, .2)
+                return
+            self.frame.padding = [0, bars[0], 0, bars[1]]
+            system_bars.set_dark_icons(self.theme_cls.theme_style != "Dark")
+        except Exception:  # noqa: BLE001 — без отступов приложение всё равно работает
+            log.exception("system bars")
 
     # ---- локализация и тема ----
     def t(self, key, lang=None):
@@ -115,6 +136,8 @@ class ZooBaseApp(MDApp):
         self.theme_cls.theme_style = "Dark" if active else "Light"
         self._style_toolbars()
         self.settings.set("style", self.theme_cls.theme_style)
+        if platform == "android":
+            self.fit_system_bars()
 
     def _style_toolbars(self):
         """Apply the current title/action color after toolbar action slots exist."""
@@ -137,6 +160,7 @@ class ZooBaseApp(MDApp):
         night = ("0B1424", "16223A", "2F6FCB", "7DB0F5", "223352", "F2F6FF", "93A1BC", "2A3A59")
         for name, code in zip(names, night if dark else light):
             setattr(self, name, rgb(code))
+        Window.clearcolor = self.canvas_color  # фон полос под системными панелями
         self.brand_text_color = [1, 1, 1, 1]
 
     def toast(self, key):

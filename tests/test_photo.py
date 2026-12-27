@@ -119,29 +119,32 @@ class TestApp(main.ZooBaseApp):
         self.check_permission()
 
     def check_permission(self):
-        """Ответ на запрос доступа к фото: отказ — подсказка, согласие — файловый менеджер."""
-        import types
+        """Android: фото из системного окна выбора, без разрешений; временная копия удаляется."""
         from zoobase.views import screens
-        answers, toasts, shown = [], [], []
-        fake = types.ModuleType("android.permissions")
-        fake.Permission = types.SimpleNamespace(READ_MEDIA_IMAGES="img", READ_EXTERNAL_STORAGE="ext")
-        fake.request_permissions = lambda perms, callback: callback(perms, answers.pop(0))
-        sys.modules["android.permissions"] = fake
+        toasts, got, answers = [], [], []
+
+        def fake_start(dest_dir, done):  # как camera.pick_photo/take_photo: копия в dest_dir или None
+            path = answers.pop(0)
+            if path:
+                os.makedirs(dest_dir, exist_ok=True)
+                path = os.path.join(dest_dir, path)
+                open(path, "w").close()
+            done(path)
+
         screens.platform = "android"
+        screens.pick_photo = screens.take_photo = fake_start
         self.toast = toasts.append
-        screens.MDFileManager = lambda **kw: types.SimpleNamespace(show=shown.append)
-        answers[:] = [[False, False], [True, False]]
-        screens.pick_image(print)
-        screens.pick_image(print)
-
-        def verify(dt):
-            try:
-                assert toasts == ["err_gallery_denied"] and shown == ["/storage/emulated/0"], (toasts, shown)
-                done.append(True)
-            finally:
-                self.stop()
-
-        Clock.schedule_once(verify, .1)
+        answers[:] = ["a.jpg", None, None]
+        screens.pick_image(lambda p: got.append((p, os.path.exists(p))))
+        screens.pick_image(got.append)  # отмена выбора: ни фото, ни ошибки
+        screens.capture_image(got.append)  # отмена камеры: сообщение
+        try:
+            assert len(got) == 1 and got[0][1], got  # во время обработки файл есть
+            assert not os.path.exists(got[0][0]), "временная копия удалена"
+            assert toasts == ["err_camera"], toasts
+            done.append(True)
+        finally:
+            self.stop()
 
 TestApp().run()
 assert done

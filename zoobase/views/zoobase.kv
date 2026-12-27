@@ -109,7 +109,6 @@
                     MDTextField:
                         id: farm_name
                         hint_text: app.t("farm_name", app.lang)
-                        text: "Абдыкадыров Абдылазиз"
                         mode: "round"
                     MDTextField:
                         id: region
@@ -519,6 +518,9 @@
                                         id: dark_switch
                                         pos_hint: {"center_y": .5}
                                         on_active: app.set_dark(self.active)
+                            MDFlatButton:
+                                text: app.t("privacy", app.lang)
+                                on_release: root.show_privacy()
         MDBottomNavigationItem:
             name: "tab_tasks"
             text: app.t("tab_tasks", app.lang)

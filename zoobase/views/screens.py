@@ -4,6 +4,7 @@ import os
 from datetime import date
 
 from kivy.clock import Clock
+from kivy.core.window import Window
 from kivy.metrics import dp
 from kivy.properties import BooleanProperty, ListProperty, NumericProperty, StringProperty
 from kivy.utils import platform
@@ -23,7 +24,7 @@ from kivymd.uix.pickers import MDDatePicker
 from kivymd.uix.screen import MDScreen
 from kivymd.uix.textfield import MDTextField
 
-from ..camera import take_photo
+from ..camera import pick_photo, take_photo
 from ..config import (BREEDS, DATE_FMT, DOC_KINDS, GRADING_FIELDS, GREEN, GREY, HEALTH_KINDS, LIST_LIMIT, LIVE_STATUSES, PAGE_SIZE, RED, SEXES,
                       STATUSES, YELLOW)
 from ..controllers import age_parts
@@ -143,42 +144,34 @@ def pick_date(callback, initial=None, max_date=None):
 
 
 def pick_image(on_pick):
-    """Выбор картинки из галереи/папки через файловый менеджер KivyMD."""
-    def show(start):
-        try:
-            def select(path):
-                manager.close()
-                on_pick(path)
-
-            manager = MDFileManager(exit_manager=lambda *_: manager.close(), select_path=select,
-                                    ext=[".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"])
-            manager.show(start)
-        except Exception:  # noqa: BLE001 — UI не должен падать из-за файлового менеджера
-            log.exception("file manager")
-            app().toast("err_photo")
-
-    if platform != "android":
-        show(os.path.expanduser("~"))
+    """Выбор картинки: на Android — системное окно (без разрешений), на компьютере — файловый менеджер."""
+    if platform == "android":
+        android_image(pick_photo, on_pick, error=None)  # отмена выбора — не ошибка
         return
     try:
-        from android.permissions import Permission, request_permissions
-        # Android 13+ даёт фото только по READ_MEDIA_IMAGES; лишнее из пары система просто отклонит.
-        # Менеджер открываем после ответа, иначе при первом запуске папки пустые.
-        def answered(_permissions, granted):  # вызывается в потоке Android, интерфейс — через Clock
-            Clock.schedule_once(lambda dt: show("/storage/emulated/0") if any(granted)
-                                else app().toast("err_gallery_denied"))
+        def select(path):
+            manager.close()
+            on_pick(path)
 
-        request_permissions([Permission.READ_MEDIA_IMAGES, Permission.READ_EXTERNAL_STORAGE], answered)
-    except Exception:  # noqa: BLE001 — без разрешения пробуем открыть как есть
-        log.exception("storage permission")
-        show("/storage/emulated/0")
+        manager = MDFileManager(exit_manager=lambda *_: manager.close(), select_path=select,
+                                ext=[".jpg", ".jpeg", ".png", ".JPG", ".JPEG", ".PNG"])
+        manager.show(os.path.expanduser("~"))
+    except Exception:  # noqa: BLE001 — UI не должен падать из-за файлового менеджера
+        log.exception("file manager")
+        app().toast("err_photo")
 
 
 def capture_image(on_photo):
     """Снимок камерой; временный файл удаляется после on_photo(path)."""
+    android_image(take_photo, on_photo, error="err_camera")
+
+
+def android_image(start, on_photo, error):
+    """start(папка, готово) — камера или выбор фото; копия во временной папке удаляется после on_photo."""
     def done(path):
         if not path:
-            app().toast("err_camera")
+            if error:
+                app().toast(error)
             return
         try:
             on_photo(path)
@@ -189,10 +182,10 @@ def capture_image(on_photo):
                 log.exception("remove temporary photo")
 
     try:
-        take_photo(os.path.join(app().user_data_dir, "tmp"), done)
-    except Exception:  # noqa: BLE001 — камера на устройстве может быть недоступна
-        log.exception("camera")
-        app().toast("err_camera")
+        start(os.path.join(app().user_data_dir, "tmp"), done)
+    except Exception:  # noqa: BLE001 — камера или окно выбора на устройстве может быть недоступно
+        log.exception("android image")
+        app().toast(error or "err_photo")
 
 
 def scan_document(animal_id, on_saved):
@@ -349,6 +342,17 @@ class HomeScreen(MDScreen):
 
     def scan(self):
         scan_document(None, self.refresh_profile)
+
+    def show_privacy(self):
+        """Политика конфиденциальности: Google Play требует её текст и внутри приложения."""
+        text = MDLabel(text=T("privacy_text"), adaptive_height=True, font_style="Body2",
+                       theme_text_color="Custom", text_color=app().ink_color)
+        box = MDScrollView(size_hint_y=None, height=min(Window.height * .6, dp(480)))
+        box.add_widget(text)
+        holder = {}
+        holder["dlg"] = MDDialog(title=T("privacy"), type="custom", content_cls=box,
+                                 buttons=[MDFlatButton(text="OK", on_release=lambda *_: holder["dlg"].dismiss())])
+        holder["dlg"].open()
 
     def show_tab(self, name):
         self.ids.nav.switch_tab("tab_" + name)  # on_tab_press сам обновит вкладку
