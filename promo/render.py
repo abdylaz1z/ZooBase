@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'promo'
 W,H=960,540
 FPS=24
-DURATION=15
+DURATION=18
 FONT=ROOT/'zoobase/assets/fonts/DejaVuSans-Bold.ttf'
 REG=ROOT/'zoobase/assets/fonts/DejaVuSans.ttf'
 def font(size,bold=True): return ImageFont.truetype(str(FONT if bold else REG),size)
@@ -19,8 +19,8 @@ def rgb(c,a): return tuple(int(v*a) for v in c)
 scenes=[
  ('02_home.png','01 / ОБЗОР','Хозяйство','под контролем','Главный экран и задачи хозяйства'),
  ('05_animal_card.png','02 / УЧЁТ','Карточка','животного','Номер, порода, происхождение'),
- ('08_health_record.png','03 / ЗДОРОВЬЕ','История','здоровья','Вакцинации, болезни и обработки'),
- ('09_lambing.png','04 / РЕПРОДУКЦИЯ','Планирование','ягнения','События случки и ягнения'),
+ ('06_pedigree_health.png','03 / ЗДОРОВЬЕ','История','здоровья','Вакцинации и обработки в карточке'),
+ ('03_tasks.png','04 / ЗАДАЧИ','Планирование','задач','Сроки и напоминания по хозяйству'),
  ('10_passport.png','05 / ПАСПОРТ','Цифровой','паспорт','Родословная и ветеринарная история'),
 ]
 def phone(path):
@@ -34,6 +34,18 @@ def phone(path):
  im.paste(src,(9,10),mask)
  return im
 phones=[phone(s[0]) for s in scenes]
+def detail(index):
+ src=Image.open(OUT/'assets'/scenes[index][0]).convert('RGB')
+ box=(0,1030,824,1648) if index==2 else (0,0,824,618)
+ src=src.crop(box).resize((400,300),Image.Resampling.LANCZOS)
+ panel=Image.new('RGBA',(412,312))
+ d=ImageDraw.Draw(panel)
+ d.rounded_rectangle((0,0,411,311),radius=22,fill=(70,115,122),outline=(134,205,201),width=2)
+ mask=Image.new('L',src.size)
+ ImageDraw.Draw(mask).rounded_rectangle((0,0,399,299),radius=16,fill=255)
+ panel.paste(src,(6,6),mask)
+ return panel
+details={i:detail(i) for i in (2,3)}
 # Precomputed vignette / colored light field.
 yy,xx=np.mgrid[0:H,0:W]
 base=np.zeros((H,W,3),dtype=np.float32)
@@ -69,21 +81,18 @@ def titlecard(index):
  size=45 if len(a)>10 else 53
  d.text((0,37),a,font=font(size),fill=(243,249,250),stroke_width=0)
  d.text((0,100),b,font=font(53),fill=(76,238,207))
- d.text((2,185),sub,font=font(15,False),fill=(172,197,208))
+ d.text((2,185),sub,font=font(18,False),fill=(172,197,208))
  return im
 cards=[titlecard(i) for i in range(len(scenes))]
-def frame(n):
- t=n/FPS
- idx=min(4,int(t/2.7)) if t<13.5 else 5
- if idx==5: return finale(t,n)
- p=(t-idx*2.7)/2.7
+def shot(idx,p,t):
+ p=clamp(p)
  # Fast approach, orbit, and whip departure on each shot.
  enter=math.exp(-p*15); leave=math.exp(-(1-p)*15)
  direction=1 if idx%2==0 else -1
  yaw=direction*(.52*math.sin(p*math.pi*1.7)-.28 + 1.02*(leave-enter))
  roll=direction*(.075*math.sin(p*math.tau)+.32*(leave-enter))
  dist=5.15+.38*math.cos(p*math.tau)-.65*enter+1.45*leave
- shift=direction*(170 + 155*(enter-leave))
+ shift=direction*(180 + 130*(enter-leave) + 22*math.sin(p*math.tau))
  cam=(yaw,roll,dist,shift)
  im=Image.fromarray(base).convert('RGBA')
  fx=Image.new('RGBA',(W,H))
@@ -105,44 +114,42 @@ def frame(n):
   alpha=int(35+45*(z+1)/2)
   d.line((X,Y,X+direction*(2+9*abs(z))*(.4+enter+leave),Y),fill=(76,239,207,alpha),width=1)
  im=Image.alpha_composite(im,fx)
- d=ImageDraw.Draw(im,'RGBA')
  # Extruded bezel under the screen.
- pw,ph=1.78,3.72
+ pw,ph=(2.70,2.04) if idx in details else (1.50,3.13)
  verts=[(-pw/2,ph/2),(pw/2,ph/2),(pw/2,-ph/2),(-pw/2,-ph/2)]
  q=[project(x,y,0,cam) for x,y in verts]
  qb=[project(x,y,.12,cam) for x,y in verts]
- d.polygon(qb,fill=(21,52,60,255))
- for k in range(4):
-  d.polygon([q[k],q[(k+1)%4],qb[(k+1)%4],qb[k]],fill=(39,83,88,255))
- im=Image.alpha_composite(im,warp(phones[idx],q))
+ face=details.get(idx,phones[idx])
+ back=Image.new('RGBA',face.size,(35,87,91,255))
+ back.putalpha(face.getchannel('A'))
+ im=Image.alpha_composite(im,warp(back,qb))
+ im=Image.alpha_composite(im,warp(face,q))
  # Floating typographic layer on the opposite side.
- card=cards[idx].copy()
+ card=cards[idx]
  if direction<0:
   tx=490
  else: tx=42
  ty=147+int(13*math.sin(p*math.pi*2))
- opacity=int(255*min(1,p*12,(1-p)*12))
- card.putalpha(card.getchannel('A').point(lambda a:a*opacity//255))
- im.alpha_composite(card,(tx,ty))
+ # Separate lines arrive with a short stagger and settle into place.
+ for top,bottom,delay in [(0,30,0),(30,98,.035),(98,172,.07),(172,236,.105)]:
+  arrival=smooth((p-delay)/.17)
+  opacity=int(255*arrival*min(1,(1-p)*14))
+  strip=card.crop((0,top,card.width,bottom))
+  strip.putalpha(strip.getchannel('A').point(lambda a:a*opacity//255))
+  im.alpha_composite(strip,(tx-direction*int(34*(1-arrival)),ty+top))
  d=ImageDraw.Draw(im,'RGBA')
  d.text((35,25),'ZOOBASE  /  MOBILE',font=font(13),fill=(178,220,218,230))
  d.line((35,49,168,49),fill=(57,215,193,180),width=2)
  for k in range(5):
   d.rounded_rectangle((35+k*22,507,49+k*22,510),2,fill=(62,234,202,230 if k==idx else 65))
- # Whip light streak on shot boundaries.
- flash=max(enter,leave)
- if flash>.08:
-  for k in range(7):
-   y=45+k*75
-   d.line((0,y,W,y+direction*20),fill=(80,248,220,int(90*flash)),width=max(1,int(3*flash)))
  return im.convert('RGB')
-def finale(t,n):
- p=clamp((t-13.5)/1.5)
+def brand(p,opening=False):
+ p=clamp(p)
  im=Image.fromarray(base).convert('RGBA')
  fx=Image.new('RGBA',(W,H))
  d=ImageDraw.Draw(fx,'RGBA')
  for j in range(12):
-  r=35+j*36+18*math.sin(p*math.pi)
+  r=35+j*36+65*math.sin(p*math.pi)
   d.ellipse((W/2-r*1.5,H/2-r*.52,W/2+r*1.5,H/2+r*.52),outline=(40,219,186,max(12,90-j*6)),width=2)
  im=Image.alpha_composite(im,fx)
  d=ImageDraw.Draw(im,'RGBA')
@@ -150,10 +157,39 @@ def finale(t,n):
  f=font(size); word='ZooBase'
  box=d.textbbox((0,0),word,font=f)
  d.text(((W-(box[2]-box[0]))/2,185),word,font=f,fill=(238,251,249))
- sub='Учёт стада в одном приложении'
+ sub='Мобильный учёт стада' if opening else 'Добавьте первое животное в ZooBase'
  box=d.textbbox((0,0),sub,font=font(21,False))
  d.text(((W-box[2])/2,310),sub,font=font(21,False),fill=(80,235,204))
  return im.convert('RGB')
+def whip(left,right,progress,direction):
+ # Integrate several shutter samples while the camera moves between shots.
+ result=None
+ offsets=np.linspace(-.018,.018,15)
+ for j,offset in enumerate(offsets):
+  u=smooth(progress+offset)
+  dx=int(W*u)
+  canvas=Image.new('RGB',(W,H))
+  if direction>0:
+   canvas.paste(left,(-dx,0)); canvas.paste(right,(W-dx,0))
+  else:
+   canvas.paste(left,(dx,0)); canvas.paste(right,(dx-W,0))
+  result=canvas if result is None else Image.blend(result,canvas,1/(j+1))
+ return result
+def frame(n):
+ t=n/FPS
+ boundaries=[1,4,7,10,13,16]
+ def at(when):
+  if when<1: return brand(when,True)
+  if when>=16: return brand((when-16)/2)
+  idx=min(4,int((when-1)/3))
+  return shot(idx,(when-1-idx*3)/3,when).convert('RGB')
+ for i,b in enumerate(boundaries):
+  if abs(t-b)<.25:
+   # Freeze only the edge of each shot during the half-second whip.
+   before=brand(1,True) if i==0 else shot(i-1,.91,t).convert('RGB')
+   after=brand(0) if i==5 else shot(i,.09,t).convert('RGB')
+   return whip(before,after,(t-b+.25)/.5,1 if i%2==0 else -1)
+ return at(t)
 def audio():
  sr=44100; count=sr*DURATION
  t=np.arange(count)/sr
@@ -163,14 +199,15 @@ def audio():
   off=int(start*sr); length=min(int(dur*sr),count-off)
   if length>0: mix[off:off+length]+=fn(np.arange(length)/sr)
  for beat in np.arange(0,DURATION,.375):
-  add(beat,.22,lambda x: .48*np.sin(2*np.pi*(48*x+38*(1-np.exp(-x*35))/35))*np.exp(-x*19))
+  add(beat,.22,lambda x: .30*np.sin(2*np.pi*(48*x+38*(1-np.exp(-x*35))/35))*np.exp(-x*19))
  for beat in np.arange(.1875,DURATION,.1875):
   add(beat,.065,lambda x: .065*rand.standard_normal(len(x))*np.exp(-x*75))
  for i,start in enumerate(np.arange(0,DURATION,1.5)):
   freq=[110,130.81,98,146.83][i%4]
   add(start,1.4,lambda x,f=freq: .11*(np.sin(2*np.pi*f*x)+.35*np.sin(2*np.pi*f*2*x))*np.minimum(1,x*15)*np.exp(-x*2))
- for s in [2.7,5.4,8.1,10.8,13.5]:
+ for s in [1,4,7,10,13,16]:
   add(s-.22,.45,lambda x: .12*rand.standard_normal(len(x))*np.sin(np.pi*x/.45)**2)
+ add(16,1.7,lambda x: .16*(np.sin(2*np.pi*220*x)+.5*np.sin(2*np.pi*329.63*x))*np.minimum(1,x*35)*np.exp(-x*2))
  mix*=np.minimum(1,t*12)*np.minimum(1,(DURATION-t)*4)
  mix=np.clip(mix,-.95,.95)
  with wave.open(str(OUT/'sound.wav'),'wb') as f:
