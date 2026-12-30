@@ -28,8 +28,8 @@ def phone(path):
  src=src.resize((246,532),Image.Resampling.LANCZOS)
  im=Image.new('RGBA',(264,552))
  d=ImageDraw.Draw(im)
- d.rounded_rectangle((0,0,263,551),radius=30,fill=(85,110,121),outline=(162,206,210),width=2)
- d.rounded_rectangle((4,4,259,547),radius=26,fill=(7,15,22))
+ d.rounded_rectangle((0,0,263,551),radius=30,fill=(108,105,91),outline=(162,151,125),width=2)
+ d.rounded_rectangle((4,4,259,547),radius=26,fill=(42,43,35))
  mask=Image.new('L',src.size); ImageDraw.Draw(mask).rounded_rectangle((0,0,245,531),radius=19,fill=255)
  im.paste(src,(9,10),mask)
  return im
@@ -40,21 +40,31 @@ def detail(index):
  src=src.crop(box).resize((400,300),Image.Resampling.LANCZOS)
  panel=Image.new('RGBA',(412,312))
  d=ImageDraw.Draw(panel)
- d.rounded_rectangle((0,0,411,311),radius=22,fill=(70,115,122),outline=(134,205,201),width=2)
+ d.rounded_rectangle((0,0,411,311),radius=22,fill=(128,119,97),outline=(173,158,128),width=2)
  mask=Image.new('L',src.size)
  ImageDraw.Draw(mask).rounded_rectangle((0,0,399,299),radius=16,fill=255)
  panel.paste(src,(6,6),mask)
  return panel
 details={i:detail(i) for i in (2,3)}
-# Precomputed vignette / colored light field.
+# Warm paper texture and soft directional light.
 yy,xx=np.mgrid[0:H,0:W]
 base=np.zeros((H,W,3),dtype=np.float32)
-base[:]=[5,12,23]
-base+=np.exp(-(((xx-W*.65)/(W*.48))**2+((yy-H*.42)/(H*.68))**2)*2)[...,None]*np.array([0,39,45])
-base+=np.exp(-(((xx-W*.1)/(W*.42))**2+((yy-H*.1)/(H*.5))**2)*1.5)[...,None]*np.array([15,10,37])
-base=np.clip(base,0,255).astype('uint8')
+base[:]=[237,229,208]
+base+=np.exp(-(((xx-W*.30)/(W*.65))**2+((yy-H*.2)/(H*.8))**2))[...,None]*np.array([15,17,23])
+base-=np.exp(-(((xx-W*.9)/(W*.4))**2+((yy-H*.9)/(H*.5))**2))[...,None]*np.array([9,11,14])
 rng=np.random.default_rng(19)
+base+=rng.normal(0,1.25,(H,W,1))
+base=np.clip(base,0,255).astype('uint8')
 particles=rng.uniform(-1,1,(100,3))
+def contours(draw,cx,cy,phase,strength=1):
+ # Irregular nested lines recall the contours of a landscape map.
+ for j in range(14):
+  r=40+j*25
+  pts=[]
+  for a in np.linspace(0,math.tau,160):
+   wobble=1+.09*math.sin(3*a+phase)+.055*math.cos(5*a-phase*.7)
+   pts.append((cx+r*1.35*wobble*math.cos(a),cy+r*.67*wobble*math.sin(a)))
+  draw.line(pts,fill=(111,119,79,int((53-j*1.8)*strength)),width=1)
 def project(x,y,z,cam):
  yaw,roll,dist,shift=cam
  c,s=math.cos(yaw),math.sin(yaw)
@@ -76,12 +86,12 @@ def warp(im,quad):
 def titlecard(index):
  _,tag,a,b,sub=scenes[index]
  im=Image.new('RGBA',(465,236)); d=ImageDraw.Draw(im)
- d.rounded_rectangle((0,7,27,11),2,fill=(53,240,207))
- d.text((39,0),tag,font=font(15),fill=(74,239,210))
+ d.rounded_rectangle((0,7,27,11),2,fill=(161,82,51))
+ d.text((39,0),tag,font=font(15),fill=(104,105,65))
  size=45 if len(a)>10 else 53
- d.text((0,37),a,font=font(size),fill=(243,249,250),stroke_width=0)
- d.text((0,100),b,font=font(53),fill=(76,238,207))
- d.text((2,185),sub,font=font(18,False),fill=(172,197,208))
+ d.text((0,37),a,font=font(size),fill=(37,66,47),stroke_width=0)
+ d.text((0,100),b,font=font(53),fill=(157,77,48))
+ d.text((2,185),sub,font=font(18,False),fill=(74,82,60))
  return im
 cards=[titlecard(i) for i in range(len(scenes))]
 def shot(idx,p,t):
@@ -97,22 +107,12 @@ def shot(idx,p,t):
  im=Image.fromarray(base).convert('RGBA')
  fx=Image.new('RGBA',(W,H))
  d=ImageDraw.Draw(fx,'RGBA')
- # perspective floor and architecture sweep past the lens
- for k in range(-12,13):
-  pts=[project(k*.72,-2.15,z, (yaw*.35,roll*.45,8.7,shift*.24)) for z in (-5,0,5,10,16)]
-  d.line(pts,fill=(40,176,174,20),width=1)
- for k in range(-6,24):
-  z=k*.75-p*.75
-  d.line([project(x,-2.15,z,(yaw*.35,roll*.45,8.7,shift*.24)) for x in (-9,0,9)],fill=(40,176,174,18),width=1)
- for j in range(3):
-  rad=2.1+j*.42
-  pts=[project(rad*math.cos(a),rad*.72*math.sin(a),1.8+j*.25,(yaw*.7,roll*.7,8.8,shift*.65)) for a in np.linspace(0,math.tau,100)]
-  d.line(pts,fill=(34,208,184,52-j*12),width=2)
+ contours(d,W/2+shift*.9, H*.55, p*.45,1.2)
  for j,(x,y,z) in enumerate(particles):
   X=(x*W*.65+W/2+direction*(p-.5)*z*95)%W
   Y=(y*H*.57+H/2+math.sin(t*.7+j)*8)%H
-  alpha=int(35+45*(z+1)/2)
-  d.line((X,Y,X+direction*(2+9*abs(z))*(.4+enter+leave),Y),fill=(76,239,207,alpha),width=1)
+  alpha=int(12+15*(z+1)/2)
+  d.ellipse((X,Y,X+1.5,Y+1.5),fill=(110,95,64,alpha))
  im=Image.alpha_composite(im,fx)
  # Extruded bezel under the screen.
  pw,ph=(2.70,2.04) if idx in details else (1.50,3.13)
@@ -120,7 +120,7 @@ def shot(idx,p,t):
  q=[project(x,y,0,cam) for x,y in verts]
  qb=[project(x,y,.12,cam) for x,y in verts]
  face=details.get(idx,phones[idx])
- back=Image.new('RGBA',face.size,(35,87,91,255))
+ back=Image.new('RGBA',face.size,(102,91,70,255))
  back.putalpha(face.getchannel('A'))
  im=Image.alpha_composite(im,warp(back,qb))
  im=Image.alpha_composite(im,warp(face,q))
@@ -138,28 +138,26 @@ def shot(idx,p,t):
   strip.putalpha(strip.getchannel('A').point(lambda a:a*opacity//255))
   im.alpha_composite(strip,(tx-direction*int(34*(1-arrival)),ty+top))
  d=ImageDraw.Draw(im,'RGBA')
- d.text((35,25),'ZOOBASE  /  MOBILE',font=font(13),fill=(178,220,218,230))
- d.line((35,49,168,49),fill=(57,215,193,180),width=2)
+ d.text((35,25),'ZOOBASE  /  MOBILE',font=font(13),fill=(65,82,53,255))
+ d.line((35,49,168,49),fill=(157,77,48,255),width=2)
  for k in range(5):
-  d.rounded_rectangle((35+k*22,507,49+k*22,510),2,fill=(62,234,202,230 if k==idx else 65))
+  d.rounded_rectangle((35+k*22,507,49+k*22,510),2,fill=(157,77,48) if k==idx else (186,178,150))
  return im.convert('RGB')
 def brand(p,opening=False):
  p=clamp(p)
  im=Image.fromarray(base).convert('RGBA')
  fx=Image.new('RGBA',(W,H))
  d=ImageDraw.Draw(fx,'RGBA')
- for j in range(12):
-  r=35+j*36+65*math.sin(p*math.pi)
-  d.ellipse((W/2-r*1.5,H/2-r*.52,W/2+r*1.5,H/2+r*.52),outline=(40,219,186,max(12,90-j*6)),width=2)
+ contours(d,W/2,H/2,.5*p,1.5)
  im=Image.alpha_composite(im,fx)
  d=ImageDraw.Draw(im,'RGBA')
  size=int(84+25*math.exp(-p*9))
  f=font(size); word='ZooBase'
  box=d.textbbox((0,0),word,font=f)
- d.text(((W-(box[2]-box[0]))/2,185),word,font=f,fill=(238,251,249))
+ d.text(((W-(box[2]-box[0]))/2,185),word,font=f,fill=(37,66,47))
  sub='Мобильный учёт стада' if opening else 'Добавьте первое животное в ZooBase'
  box=d.textbbox((0,0),sub,font=font(21,False))
- d.text(((W-box[2])/2,310),sub,font=font(21,False),fill=(80,235,204))
+ d.text(((W-box[2])/2,310),sub,font=font(21,False),fill=(157,77,48))
  return im.convert('RGB')
 def whip(left,right,progress,direction):
  # Integrate several shutter samples while the camera moves between shots.
