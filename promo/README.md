@@ -14,3 +14,7 @@ OPENBLAS_NUM_THREADS=1 python3 promo/render.py
 ```
 
 Запускайте команду из корня репозитория. Рендер создаёт MP4 и промежуточные файлы в `promo/`. Шрифты берутся из `zoobase/assets/fonts/`.
+
+## Цифровой паспорт
+
+Отдельный вертикальный ролик с русской озвучкой и демонстрацией паспорта — [ZooBase-digital-passport.mp4](passport_reel/ZooBase-digital-passport.mp4). Исходники и инструкция по рендеру находятся в [passport_reel](passport_reel/README.md).
