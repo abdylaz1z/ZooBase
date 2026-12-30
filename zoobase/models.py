@@ -47,6 +47,13 @@ class Animal(BaseModel):
     mother = ForeignKeyField("self", null=True, backref="borne", on_delete="SET NULL")
     notes = TextField(default="")
     photo = CharField(max_length=255, default="")
+    color = CharField(max_length=40, default="")
+    birth_weight = CharField(max_length=8, default="")
+    birth_place = CharField(max_length=160, default="")
+    litter_size = CharField(max_length=2, default="")
+    exit_date = DateField(null=True)
+    exit_reason = CharField(max_length=120, default="")
+    card_no = CharField(max_length=20, default="")
 
     class Meta:
         indexes = ((("farm", "tag"), True),)
@@ -60,6 +67,13 @@ class HealthRecord(BaseModel):
     dose = CharField(max_length=60, default="")
     performer = CharField(max_length=80, default="")
     next_date = DateField(null=True)
+
+
+class Grading(BaseModel):
+    """Бонитировка: замеры на дату; значения — JSON по ключам config.GRADING_FIELDS."""
+    animal = ForeignKeyField(Animal, backref="gradings", on_delete="CASCADE")
+    date = DateField()
+    data = TextField(default="{}")
 
 
 class Task(BaseModel):
@@ -83,19 +97,33 @@ class ReproEvent(BaseModel):
     females = IntegerField(default=0)
 
 
+class Document(BaseModel):
+    """Отсканированный документ хозяйства или конкретного животного."""
+    farm = ForeignKeyField(Farm, backref="documents", on_delete="CASCADE")
+    animal = ForeignKeyField(Animal, null=True, backref="documents", on_delete="CASCADE")
+    kind = CharField(default="other")
+    path = CharField(max_length=255)
+
+
 class AppSetting(BaseModel):
     key = CharField(primary_key=True)
     value = CharField(default="")
 
 
-ALL_MODELS = [Farm, User, Animal, HealthRecord, Task, ReproEvent, AppSetting]
+ALL_MODELS = [Farm, User, Animal, HealthRecord, Task, ReproEvent, Document, Grading, AppSetting]
 
 
 def init_db(path: str) -> None:
     db.init(path, pragmas={"foreign_keys": 1, "journal_mode": "wal"})
     db.connect(reuse_if_open=True)
     db.create_tables(ALL_MODELS)
-    # миграция: колонка photo появилась позже первых версий базы
+    # миграция: колонки, появившиеся позже первых версий базы
     cols = [row[1] for row in db.execute_sql("PRAGMA table_info(animal)").fetchall()]
-    if "photo" not in cols:
-        db.execute_sql("ALTER TABLE animal ADD COLUMN photo VARCHAR(255) NOT NULL DEFAULT ''")
+    for name, ddl in (("photo", "VARCHAR(255) NOT NULL DEFAULT ''"), ("color", "VARCHAR(40) NOT NULL DEFAULT ''"),
+                      ("birth_weight", "VARCHAR(8) NOT NULL DEFAULT ''"),
+                      ("birth_place", "VARCHAR(160) NOT NULL DEFAULT ''"),
+                      ("litter_size", "VARCHAR(2) NOT NULL DEFAULT ''"), ("exit_date", "DATE"),
+                      ("exit_reason", "VARCHAR(120) NOT NULL DEFAULT ''"),
+                      ("card_no", "VARCHAR(20) NOT NULL DEFAULT ''")):
+        if name not in cols:
+            db.execute_sql(f"ALTER TABLE animal ADD COLUMN {name} {ddl}")

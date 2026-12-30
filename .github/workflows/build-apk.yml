@@ -3,8 +3,27 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
 jobs:
+  tests:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # xvfb — экран для теста интерфейса, libgl/libegl — OpenGL для Kivy
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1 libegl1 libgl1-mesa-dri
+      - run: pip install -r requirements.txt
+      - run: |
+          python tests/test_card.py
+          python tests/test_documents.py
+          python tests/test_tasks.py
+          timeout 150 xvfb-run -a python tests/test_photo.py
   build:
+    needs: tests  # APK только из кода, прошедшего проверки
+    if: github.event_name != 'pull_request'  # на PR хватает тестов: сборка идёт до часа
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -20,8 +39,22 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y git zip unzip autoconf automake libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev ccache
+      # Кэш в двух частях, чтобы смена версии приложения не сбрасывала всё:
+      # SDK/NDK зависят только от android.api/ndk, собранные рецепты — от requirements и архитектур.
+      - id: spec
+        run: echo "recipes=$(grep -E '^(requirements|android\.(archs|api|ndk|minapi)) ' buildozer.spec | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            !~/.buildozer/**/*.zip
+          key: buildozer-sdk-api36-ndk28c-v1.6.0  # при смене android.api/ndk поменять ключ
+      - uses: actions/cache@v4
+        with:
+          path: .buildozer
+          key: buildozer-recipes-${{ steps.spec.outputs.recipes }}-v1.6.0
       - name: Install Buildozer
-        run: pip install --upgrade buildozer "cython<3.1" virtualenv
+        run: pip install "buildozer==1.6.0" "cython<3.1" virtualenv  # версия в ключах кэша выше
       - name: Build APK
         run: buildozer -v android debug
       - uses: actions/upload-artifact@v4
